@@ -96,13 +96,13 @@ const ML_PER_OZ = 29.5735;
 const BAR_WEIGHT = { kg: 20, lb: 45 };
 const PLATE_DENOMS = {
   kg: [25, 20, 15, 10, 5, 2.5, 1.25],
-  lb: [45, 35, 25, 15, 10, 5, 2.5],
+  lb: [45, 35, 25, 15, 10, 5, 2.5, 1.25],
 };
 
 // Plates on hand, as a count of PAIRS per size (one plate for each side of the bar). Editable
 // in Settings — the default is one pair of every standard size.
 const DEFAULT_PLATE_PAIRS = {
-  lb: { 45: 1, 35: 1, 25: 1, 15: 1, 10: 1, 5: 1, 2.5: 1 },
+  lb: { 45: 1, 35: 1, 25: 1, 15: 1, 10: 1, 5: 1, 2.5: 1, 1.25: 0 },
   kg: { 25: 0, 20: 1, 15: 1, 10: 1, 5: 1, 2.5: 1, 1.25: 1 },
 };
 
@@ -234,8 +234,9 @@ const EQUIPMENT_OPTIONS = [
   { id: "cable", label: "Cable / pulley" },
   { id: "pullupBar", label: "Pull-up bar" },
   { id: "bands", label: "Resistance bands" },
+  { id: "lowPulley", label: "Low pulley + ankle strap (seated cable leg curls)" },
 ];
-const DEFAULT_EQUIPMENT = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false };
+const DEFAULT_EQUIPMENT = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: false };
 
 // The add-ons. sets x reps are where to start with no history; after that they open at
 // whatever you did last time. perSide shows "each side" on the reps.
@@ -250,6 +251,9 @@ const EXTRA_EXERCISES = [
   { name: "Hammer Curl", needs: "dumbbells", sets: 3, reps: 10, minutes: 5 },
   { name: "Lateral Raise", needs: "dumbbells", sets: 3, reps: 12, minutes: 5 },
   { name: "Band External Rotation", needs: "bands", sets: 2, reps: 15, minutes: 3, perSide: true },
+  { name: "Cable Fly (High to Low)", needs: "cable", sets: 2, reps: 12, minutes: 5, perSide: true },
+  { name: "Farmer Carry", needs: "dumbbells", sets: 3, reps: 40, minutes: 5, unit: "sec" },
+  { name: "Bulgarian Split Squat", needs: "dumbbells", sets: 2, reps: 8, minutes: 6, perSide: true },
 ];
 
 // What to add to finish each workout, in order — if there's time for one thing, it's the
@@ -272,6 +276,10 @@ const EXTRA_PLAN = {
     { label: "Grip", options: ["Hammer Curl"],
       reason: "Grip for heavier deadlifts — can stand in for your regular curls today." },
   ],
+  // The 6-week home block: each day's "if you have time" add-on.
+  block1: [{ label: "Chest", options: ["Cable Fly (High to Low)"], reason: "A little more chest — single arm, high pulley sweeping down and across." }],
+  block2: [{ label: "Grip", options: ["Farmer Carry"], reason: "Grip and core for climbing — heaviest dumbbells you can hold the whole time." }],
+  block3: [{ label: "Legs", options: ["Bulgarian Split Squat"], reason: "Single-leg strength and balance, without adding much leg size." }],
   // Any other lifting day (a freeform routine).
   default: [
     { label: "Shoulder health", options: ["Face Pull", "Band External Rotation"],
@@ -281,6 +289,128 @@ const EXTRA_PLAN = {
     { label: "Core", options: ["Pallof Press", "Cable Crunch"],
       reason: "Bracing for everything else." },
   ],
+};
+
+// ---------- Home block: 6 weeks, aesthetics + climbing prep ----------
+
+// Three rotating home-gym days (1 -> 2 -> 3, by session like A/B), each with its own warm-up,
+// finger warm-up + hangboard on days 1 and 3, and per-exercise sets, rep range and rest. Weights
+// go up by double progression: when every set reaches the top of the range, add weight next
+// time. Week 6 is a built-in deload (same weights, half the sets). StrongLifts and Accessory Day
+// stay saved, switched off, while it runs.
+const BLOCK_PROGRAM = "homeblock";
+const BLOCK_WEEKS = 6;
+const BLOCK_DELOAD_WEEK = 6;
+const BLOCK_EFFORT = {
+  1: "Week 1: about 3 reps left in the tank on every set — this week is for finding your weights.",
+  2: "Week 2: about 2 reps left in the tank.",
+  3: "Week 3: about 2 reps left in the tank.",
+  4: "Week 4: about 1 rep left in the tank. Laterals and curls can go to failure.",
+  5: "Week 5: about 1 rep left in the tank. Laterals and curls can go to failure.",
+  6: "Week 6 — deload: same weights, half the sets, 3+ reps left in the tank. Let it all recover.",
+};
+
+// Finger warm-up before any hangboard set. "hang" steps run on the hangboard timer.
+const FINGER_WARMUP_STEPS = [
+  { label: "Open and close your fists ×20, then wrist circles ×10 each way" },
+  { label: "Jugs, feet on the chair", hang: { reps: 2, work: 10, rest: 45 } },
+  { label: "Training edge, about half your weight on your feet", hang: { reps: 2, work: 7, rest: 45 } },
+  { label: "Training edge, most of your weight on your hands", hang: { reps: 2, work: 7, rest: 45 } },
+];
+// The working sets: 7:3 repeaters, 6 hangs a set.
+const BLOCK_REPEATERS = { reps: 6, work: 7, rest: 3, restBetweenSets: 150 };
+const BLOCK_HANGBOARD_NOTES = {
+  early: "Biggest flat edge on the Beastmaker, open hand (don't crimp), feet on the chair taking some weight. Finish feeling like you could do 2 more sets.",
+  late: "Feet off the chair if last week's final set still felt easy — same edge, open hand.",
+  deload: "Deload: 2 easy sets.",
+};
+
+// kind decides how weight works: barbell (plates + ramp), dumbbell, ezbar, cable (pin
+// plates), weighted (added weight on the harness), bodyweight, hangboard. start is the week-1
+// weight in lb (null = find it), increment the jump in lb once every set tops the range.
+// superset groups exercises done back to back, with the rest after the pair. needs is the
+// equipment an exercise depends on; hold keeps a lift at maintenance (no automatic jumps).
+const BLOCK_DAYS = [
+  {
+    key: "1", name: "Day 1 · Push + Squat", short: "Day 1",
+    warmup: ["2 min jumping jacks or jog in place", "Arm circles and cross-body arm swings ×10 each", "Push-ups ×10", "Bodyweight squats ×10", "Scap pull-ups ×8 — hang, pull your shoulder blades down"],
+    exercises: [
+      { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },
+      { name: "Bench Press", kind: "barbell", sets: 4, reps: [6, 8], rest: 180, start: 150, increment: 5, warmup: "ramp" },
+      { name: "Incline Dumbbell Press", kind: "dumbbell", sets: 3, reps: [8, 12], rest: 120, start: 50, increment: 5,
+        cue: "Bench back up about 30° — upper chest. Weight is per dumbbell." },
+      { name: "Squat", kind: "barbell", sets: 3, reps: [5, 5], rest: 180, start: 205, increment: 5, warmup: "ramp", hold: true },
+      { name: "Lateral Raise", kind: "dumbbell", sets: 3, reps: [12, 20], rest: 90, start: 15, increment: 5, superset: "A",
+        cue: "Slight lean forward, lead with the elbows, stop at shoulder height." },
+      { name: "Tricep Pushdown", kind: "cable", sets: 3, reps: [10, 15], rest: 90, start: null, increment: 5, superset: "A",
+        cue: "Two-handle rope from the top pulley; elbows pinned to your sides, spread the rope at the bottom." },
+    ],
+  },
+  {
+    key: "2", name: "Day 2 · Pull + Hinge + Core", short: "Day 2",
+    warmup: ["2 min jumping jacks or jog in place", "Arm swings ×10", "Scap pull-ups ×8", "Bodyweight good mornings ×10, hands on your head", "Dead hang 2 × 15 s"],
+    exercises: [
+      { name: "Weighted Pull-Up", kind: "weighted", sets: 4, reps: [4, 6], rest: 180, start: 10, increment: 2.5, warmup: "bodyweight",
+        cue: "Weight clipped to the harness belay loop with a locking carabiner. Full hang at the bottom." },
+      { name: "Romanian Deadlift", kind: "barbell", sets: 3, reps: [6, 10], rest: 120, start: 135, increment: 5, warmup: "ramp",
+        cue: "Soft knees, push your hips back, bar close to your legs; stop when your hamstrings are stretched, back flat." },
+      { name: "Seated Cable Leg Curl", kind: "cable", sets: 3, reps: [10, 12], rest: 90, start: null, increment: 5, perSide: true, needs: "lowPulley",
+        cue: "Face the rack, ankle strap on, leg out straight; pull your heel back under the bench. Hold that thigh down." },
+      { name: "One-Arm Dumbbell Row", kind: "dumbbell", sets: 3, reps: [8, 12], rest: 90, start: 50, increment: 5, perSide: true,
+        cue: "Hand and knee on the bench, flat back — pull the dumbbell to your hip." },
+      { name: "Single-Arm Cable Pulldown", kind: "cable", sets: 3, reps: [10, 12], rest: 75, start: null, increment: 5, perSide: true,
+        cue: "Single rope from the top pulley, kneeling or seated; drive your elbow down to your ribs." },
+      { name: "Hanging Leg Raise", kind: "bodyweight", sets: 3, reps: [8, 12], rest: 60, superset: "A",
+        cue: "Knees bent or legs straight — no swinging. Curl your pelvis up at the top." },
+      { name: "Face Pull", kind: "cable", sets: 3, reps: [12, 15], rest: 60, start: null, increment: 5, superset: "A",
+        cue: "Two-handle rope; pull toward your forehead, elbows high, finish with your hands by your ears." },
+      { name: "Hammer Curl", kind: "dumbbell", sets: 3, reps: [10, 12], rest: 60, start: 25, increment: 5 },
+    ],
+  },
+  {
+    key: "3", name: "Day 3 · Shoulders + Arms", short: "Day 3",
+    warmup: ["2 min jumping jacks or jog in place", "Arm circles ×10 each way", "Scap pull-ups ×8", "Push-ups ×10", "Wrist circles and a gentle forearm stretch"],
+    exercises: [
+      { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },
+      { name: "Overhead Press", kind: "barbell", sets: 3, reps: [6, 8], rest: 150, start: 75, increment: 2.5, warmup: "ramp",
+        cue: "Standing, squeeze your glutes, bar travels straight up past your face." },
+      { name: "Chin-Up", kind: "bodyweight", sets: 3, reps: [6, 10], rest: 120,
+        cue: "Underhand, shoulder width. Once every set hits 10, clip on 5 lb." },
+      { name: "Close-Grip Bench Press", kind: "barbell", sets: 3, reps: [8, 10], rest: 120, start: 135, increment: 5, warmup: "ramp",
+        cue: "Hands just inside shoulder width, elbows tucked — this is the dips replacement." },
+      { name: "EZ-Bar Curl", kind: "ezbar", sets: 3, reps: [8, 12], rest: 90, start: 50, increment: 5, superset: "A",
+        cue: "Weight includes the bar. Elbows still, no swinging." },
+      { name: "Skull Crusher (EZ Bar)", kind: "ezbar", sets: 3, reps: [8, 12], rest: 90, start: 40, increment: 5, superset: "A",
+        cue: "Lower to your forehead or just behind it; elbows point at the ceiling." },
+      { name: "Lateral Raise", kind: "dumbbell", sets: 3, reps: [12, 20], rest: 60, start: 15, increment: 5, superset: "B",
+        cue: "Slight lean forward, lead with the elbows, stop at shoulder height." },
+      { name: "Reverse Wrist Curl", kind: "dumbbell", sets: 2, reps: [15, 20], rest: 60, start: 10, increment: 5, superset: "B",
+        cue: "Forearms on your thighs, palms down; lower slowly. Protects against climber's elbow." },
+    ],
+  },
+];
+
+// "How it looks": Everkinetic drawing ids (media/exercises/<id>-relaxation.png = start,
+// -tension.png = finish; CC BY-SA 4.0, see NOTICE.md). Anything not listed gets a demo link only.
+const EXERCISE_MEDIA = {
+  "Bench Press": "0042",
+  "Bench Press (light)": "0042",
+  "Close-Grip Bench Press": "0049",
+  "Incline Dumbbell Press": "0080",
+  "Squat": "0122",
+  "Lateral Raise": "0018",
+  "Tricep Pushdown": "0206",
+  "Weighted Pull-Up": "0087",
+  "Pull-Up": "0087",
+  "Romanian Deadlift": "0118",
+  "Deadlift": "0099",
+  "Hammer Curl": "0227",
+  "EZ-Bar Curl": "0226",
+  "Skull Crusher (EZ Bar)": "0183",
+  "Bicep Curl (Dumbbell)": "0224",
+  "Seated Cable Row": "0025",
+  "Back Extension": "0103",
+  "Tricep Kickback (Dumbbell)": "0196",
 };
 
 // ---------- Accessory Day ----------
@@ -298,8 +428,8 @@ const ACCESSORY_DAY_TEMPLATE = [
     cue: "Back foot on the bench, dumbbells at your sides; front knee tracks over your toes." },
   { name: "Back Extension", barbell: false, accessory: { sets: 3, reps: 12, bodyweight: true },
     cue: "Heels locked under the safeties, pad just below your hip bones. Stop at a straight line — no arching past it. Hold a plate once 15 is easy." },
-  { name: "Sliding Leg Curl", barbell: false, accessory: { sets: 3, reps: 8, bodyweight: true },
-    cue: "On your back, heels on a towel (smooth floor) or sliders, hips up in a bridge. Slide your heels out slowly — about 3 seconds — then pull them back in. Too easy: one leg at a time." },
+  { name: "Lying Dumbbell Leg Curl", barbell: false, accessory: { sets: 3, reps: 10 },
+    cue: "Face down on the bench, knees just off the end, a dumbbell squeezed between your feet. Curl it up, lower slowly over about 3 seconds." },
   { name: "Farmer Carry", barbell: false, accessory: { sets: 3, reps: 40, unit: "sec" },
     cue: "Heaviest dumbbells you can hold the whole time — tall, short steps. Weight is per hand." },
   { name: "Hanging Leg Raise", barbell: false, optional: true, accessory: { sets: 3, reps: 10, bodyweight: true },

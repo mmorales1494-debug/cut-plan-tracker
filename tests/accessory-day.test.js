@@ -12,16 +12,17 @@ const base = { meta: {}, targets: {}, days: {}, customItems: {}, checklistItems:
 ctx.localStorage.setItem("cutPlanState", JSON.stringify({ ...base, routines: [ctx.strongLiftsRoutine("A"), { ...ctx.strongLiftsRoutine("B"), id: "routine_sl_b_x" }] }));
 ctx.state = ctx.loadState();
 const S = ctx.state;
+ctx.activateProgram("stronglifts"); // v6 switches program users to the home block; these tests are about A/B
 const acc = S.routines.find(r => r.accessoryDay);
 eq(!!acc, true, "program users get an Accessory Day");
-eq(acc.exercises.map(e => e.name), ["One-Arm Dumbbell Row", "Bulgarian Split Squat", "Back Extension", "Sliding Leg Curl", "Farmer Carry", "Hanging Leg Raise"], "template order");
-eq(S.slLayoutVersion, 5, "version stamped");
+eq(acc.exercises.map(e => e.name), ["One-Arm Dumbbell Row", "Bulgarian Split Squat", "Back Extension", "Lying Dumbbell Leg Curl", "Farmer Carry", "Hanging Leg Raise"], "template order");
+eq(S.slLayoutVersion, 6, "version stamped");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(S));
 eq(ctx.loadState().routines.filter(r => r.accessoryDay).length, 1, "not added twice");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify({ ...base, routines: [{ id: "routine_1", name: "Full Body", active: true, exercises: [] }] }));
 eq(ctx.loadState().routines.some(r => r.accessoryDay), false, "freeform-only users don't get one");
 
-// ---- v5: an Accessory Day from v4 swaps Nordics for sliding leg curls, in the same slot ----
+// ---- v6: Nordics (and sliding leg curls) become lying dumbbell leg curls, in the same slot ----
 const v4 = JSON.parse(JSON.stringify(S));
 v4.slLayoutVersion = 4;
 const v4acc = v4.routines.find(r => r.accessoryDay);
@@ -29,7 +30,10 @@ v4acc.exercises[3] = { name: "Nordic Hamstring Curl", barbell: false, accessory:
 v4acc.exercises[0].accessory.reps = 12; // an edit elsewhere survives
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(v4));
 const v5acc = ctx.loadState().routines.find(r => r.accessoryDay);
-eq(v5acc.exercises.map(e => e.name)[3], "Sliding Leg Curl", "Nordic swapped in place");
+eq(v5acc.exercises.map(e => e.name)[3], "Lying Dumbbell Leg Curl", "Nordic swapped in place");
+v4acc.exercises[3] = { name: "Sliding Leg Curl", barbell: false, accessory: { sets: 3, reps: 8, bodyweight: true } };
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v4));
+eq(ctx.loadState().routines.find(r => r.accessoryDay).exercises[3].name, "Lying Dumbbell Leg Curl", "sliding leg curls swapped too (rubber mats)");
 eq(v5acc.exercises.some(e => e.name === "Nordic Hamstring Curl"), false, "no Nordics left");
 eq(v5acc.exercises[0].accessory.reps, 12, "other edits kept");
 

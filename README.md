@@ -31,6 +31,41 @@ A personal-use PWA for tracking nutrition, lifting, running, and climbing traini
    - Tap the **Share** icon → **Add to Home Screen** → Add.
    - Open it from the home screen icon going forward — it'll run full-screen and keep working offline after the first load.
 
+## 6-week home block (current program)
+
+Three home-gym days for looks plus climbing prep, rotating **1 → 2 → 3** by session — a missed
+day just shifts the next one:
+
+| Day 1 · Push + Squat | Day 2 · Pull + Hinge + Core | Day 3 · Shoulders + Arms |
+|---|---|---|
+| Hangboard repeaters | Weighted pull-up 4×4–6 | Hangboard repeaters |
+| Bench 4×6–8 | Romanian deadlift 3×6–10 | Overhead press 3×6–8 |
+| Incline DB press 3×8–12 | (Seated cable leg curl — once the low pulley is in) | Chin-up 3×6–10 |
+| Squat 3×5 (maintenance) | One-arm DB row 3×8–12 | Close-grip bench 3×8–10 |
+| Lateral raise + rope pushdown | Single-arm cable pulldown 3×10–12 | EZ curl + skull crusher |
+| | Hanging leg raise + face pull | Lateral raise + reverse wrist curl |
+| | Hammer curl 3×10–12 | |
+
+A day flows top to bottom on the Today tab: a warm-up checklist, a finger warm-up (on days 1
+and 3, with guided hangs on the hangboard timer), the hangboard repeaters (the timer logs each
+set as it finishes), then the lifts — ramp-up warm-up sets with plates per side, each exercise's
+own sets, rep range and rest, and supersets shown as pairs that rest after the pair. Each
+exercise has **How it looks** (a start/finish drawing, where one exists) and **Watch a demo**.
+
+- **Weights:** week 1 starts from the plan's numbers. After that, when every set reaches the top
+  of the rep range the weight goes up next time; otherwise the same weight with one more rep
+  per set to aim for. Barbell jumps follow your plates — 2.5 lb once 1.25s are checked in
+  **Settings → Plates**. Squat stays at maintenance.
+- **Weeks:** week 1 starts with your first logged session. Effort guidance changes by week;
+  **week 6 is a built-in deload** (same weights, half the sets). A "take a deload week" works
+  here too.
+- **Switching:** StrongLifts A/B and Accessory Day are saved, just switched off.
+  **Workouts → Switch back to StrongLifts** (and back again) is one tap; no history is lost.
+- **Gear:** the seated cable leg curl appears once **Settings → Equipment → Low pulley** is
+  checked.
+
+Exercise drawings are by Everkinetic (CC BY-SA 4.0) — see `NOTICE.md`.
+
 ## StrongLifts 5x5
 
 The Workouts tab can run StrongLifts 5x5 as the actual program rather than just a routine
@@ -94,7 +129,7 @@ with one-tap logging, and never affect the program's progression.
 
 **Accessory Day** is an optional third day on top of A/B — pick **Accessory** at the top of
 any lifting day. One-arm dumbbell rows, Bulgarian split squats, back extensions (in the rack:
-heels under the safeties, pad just below the hip bones), sliding leg curls (towel on a smooth floor), farmer carries
+heels under the safeties, pad just below the hip bones), lying dumbbell leg curls, farmer carries
 (logged in seconds) and optional hanging leg raises, each with a how-to cue. Short on time: the
 row, back extensions and carries. It never joins the A/B rotation or touches the program's
 weights; sets and reps are editable in **Workout routines**. Best not the day before a B day.

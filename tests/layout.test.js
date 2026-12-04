@@ -30,13 +30,14 @@ const legacy = {
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(legacy));
 ctx.state = ctx.loadState();
 const S = ctx.state;
+ctx.activateProgram("stronglifts"); // v6 switches program users to the home block; these tests are about A/B
 const [, A, B] = S.routines;
 eq(A.exercises.map(e => e.name), ["Squat", "Bench Press", "Barbell Row", "Pull-Up", "Bicep Curl (Dumbbell)", "Band External Rotation"], "A migrated in template order, extra kept");
 eq(B.exercises.map(e => e.name), ["Squat", "Overhead Press", "Deadlift", "Bench Press (light)", "Pull-Up", "Bicep Curl (Dumbbell)", "Band External Rotation"], "B migrated");
 eq([A.slLetter, B.slLetter], ["A", "B"], "letters recorded");
 eq(A.exercises[0].barbell, true, "program lifts get the plate calculator");
 eq(S.slShortSessions, true, "short sessions on by default");
-eq(S.slLayoutVersion, 5, "layout version stamped");
+eq(S.slLayoutVersion, 6, "layout version stamped");
 eq(S.platePairs.lb[45], 1, "default plate inventory");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(S));
 eq(ctx.loadState().routines[2].exercises.length, 7, "migration is idempotent");
@@ -63,8 +64,8 @@ eq(names(d1), ["Squat", "Bench Press", "Pull-Up", "Bicep Curl (Dumbbell)"], "sho
 S.slShortSessions = false;
 const dFull = ctx.addDays(today, -9);
 newLiftDay(dFull);
-// nothing logged yet, so the stored index decides — it moved on to B when d1 was laid out
-eq(names(dFull), ["Squat", "Overhead Press", "Deadlift", "Bench Press (light)", "Pull-Up", "Bicep Curl (Dumbbell)", "Band External Rotation"], "full B when short sessions are off");
+// nothing logged yet, so it's still A — laying out d1 doesn't move the rotation
+eq(names(dFull), ["Squat", "Bench Press", "Barbell Row", "Pull-Up", "Bicep Curl (Dumbbell)", "Band External Rotation"], "full A when short sessions are off");
 delete S.days[dFull];
 S.slShortSessions = true;
 
