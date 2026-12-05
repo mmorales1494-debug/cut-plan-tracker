@@ -39,8 +39,8 @@ shifts the next one:
 
 | Push + Squat | Pull + Hinge + Core | Shoulders + Arms |
 |---|---|---|
-| Hangboard repeaters | Weighted pull-up 4×4–6 | Hangboard repeaters |
-| Bench 4×6–8 | Romanian deadlift 3×6–10 | Overhead press 3×6–8 |
+| Bench 4×6–8 | Weighted pull-up 4×4–6 | Overhead press 3×6–8 |
+| | Romanian deadlift 3×6–10 | |
 | Incline DB press 3×8–12 | (Seated cable leg curl — once the low pulley is in) | Chin-up 3×6–10 |
 | Squat 3×5 (maintenance) | One-arm DB row 3×8–12 | Close-grip bench 3×8–10 |
 | Lateral raise + overhead cable triceps extension | Single-arm cable pulldown 3×10–12 | EZ curl + skull crusher |
@@ -52,11 +52,14 @@ Home cardio, no leaving the house: **Intervals** — 10 × (40 s hard jump rope 
 step-ups, farmer or suitcase walks, squats and marching), about 26 min. Both run on the timer, which beeps at
 every switch, names the next station, and counts rounds.
 
-A day flows top to bottom on the Today tab: a warm-up checklist, a finger warm-up (on Push
-and Arms days, with guided hangs on the hangboard timer), the hangboard repeaters (the timer logs each
-set as it finishes), then the lifts — ramp-up warm-up sets with plates per side, each exercise's
-own sets, rep range and rest, and supersets shown as pairs that rest after the pair. Each
-exercise has **How it looks** (a start/finish drawing, where one exists) and **Watch a demo**.
+A day flows top to bottom on the Today tab: a warm-up checklist, then the lifts — ramp-up
+warm-up sets with plates per side, each exercise's own sets, rep range and rest, and supersets
+shown as pairs that rest after the pair. Each exercise has **How it looks** (a start/finish
+drawing, where one exists) and **Watch a demo**.
+
+**Hangboard session** (Climb tab, optional, ~16 min): a finger warm-up with guided hangs, then
+7:3 repeaters on the Beastmaker's deep 4-finger pockets — open hand, half crimp joining in weeks
+4–5, never full crimp. The timer logs each set; the lifting days link to it but don't include it.
 
 - **Weights:** week 1 starts from the plan's numbers. After that, when every set reaches the top
   of the rep range the weight goes up next time; otherwise the same weight with one more rep

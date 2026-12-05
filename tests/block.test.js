@@ -68,7 +68,7 @@ eq(show(sets("Squat")[0].weight), 205, "squat starts at 205");
 eq(show(sets("Incline Dumbbell Press")[0].weight), 50, "incline dumbbells 50");
 eq(sets("Overhead Cable Triceps Extension")[0].weight, "", "cable weights are found in week 1");
 eq(d1.workout.exercises.some(e => e.name === "Tricep Pushdown"), false, "overhead extensions replaced pushdowns");
-eq(sets("Hangboard Repeaters").map(st => st.target), [6, 6, 6, 6], "4 repeater sets of 6 hangs");
+eq(d1.workout.exercises.some(e => e.name === "Hangboard Repeaters"), false, "lifting days are pure lifting — no hangboard");
 eq(d1.workout.block, { warmupDone: [], fingerDone: [] }, "warm-up checklists start empty");
 
 // ---- double progression ----
@@ -120,7 +120,7 @@ eq(ctx.blockStartKey(), today, "week 1 starts at the first logged block session"
 eq([ctx.blockWeek(today), ctx.blockWeek(k(6)), ctx.blockWeek(k(7)), ctx.blockWeek(k(35))], [1, 1, 2, 6], "week numbers");
 p = ctx.blockPrescription(bench, k(35));
 eq([p.deload, p.sets], [true, 2], "week 6: half the sets");
-eq(ctx.blockPrescription(D1.exercises[0], k(35)).sets, 2, "week 6: 2 hangboard sets");
+eq([ctx.hangSessionSetCount(today), ctx.hangSessionSetCount(k(35))], [4, 2], "hangboard session: 4 sets, 2 in week 6");
 S.days[k(36)] = { workout: { type: "resistance", routineId: D1.id, exercises: [{ name: "Bench Press", sets: [{ weight: lb(100), reps: 3 }] }] } };
 eq(ctx.blockSessions("Bench Press", k(43)).some(s => s.dateKey === k(36)), false, "deload-week sessions don't count");
 delete S.days[k(36)];
@@ -139,18 +139,21 @@ S.days[fresh] = { workout: { type: "resistance", routineId: a.id, exercises: a.e
 eq(ctx.slResyncDayRoutine(S.days[fresh], fresh), true, "untouched StrongLifts day re-laid");
 eq(S.days[fresh].workout.routineId, D1.id, "as Day 1");
 
-// ---- hangboard timer logs sets; finger steps tick off ----
+// ---- the hangboard session (Climb tab) logs on the day, apart from the workout ----
 S.days = {};
 run(`currentTab = "settings"`); // keep the test from rendering a whole page around a bare day
 const hb = layOut(today, D1);
-const hbIdx = hb.workout.exercises.findIndex(e => e.name === "Hangboard Repeaters");
-run(`timerConfig = { sets: 4, reps: 6, work: 7, rest: 3, restBetweenSets: 150 }; timerContext = { kind: "repeaters", dateKey: "${today}", exIdx: ${hbIdx} };`);
+const hs = ctx.hangSession(hb);
+hs.sets = ["", "", "", ""];
+run(`timerConfig = { sets: 4, reps: 6, work: 7, rest: 3, restBetweenSets: 150 }; timerContext = { kind: "sessionRepeaters", dateKey: "${today}" };`);
 ctx.hangSetCompleted(); ctx.hangSetCompleted();
-eq(hb.workout.exercises[hbIdx].sets.map(st => st.reps), [6, 6, "", ""], "two finished sets logged");
-run(`timerIntervalId = null; timerContext = { kind: "fingerStep", dateKey: "${today}", stepIdx: 2 };`);
+eq(hb.hangboard.sets, [6, 6, "", ""], "two finished repeater sets logged on the day");
+eq(ctx.dayHasLoggedSets(hb), false, "and they don't count as a lifting session");
+run(`timerIntervalId = null; timerContext = { kind: "sessionFinger", dateKey: "${today}", stepIdx: 2 };`);
 ctx.finishTimer();
-eq(hb.workout.block.fingerDone[2], true, "finished warm-up hang ticks its step");
+eq(hb.hangboard.fingerDone[2], true, "finished warm-up hang ticks its step");
 eq(run("timerContext"), null, "context cleared");
+eq((hb.hangboardSessions || 0) >= 1 || (S.days[today].hangboardSessions || 0) >= 1, true, "counts as finger load for the day");
 
 // ---- switching back and forth ----
 ctx.activateProgram("stronglifts");
@@ -229,6 +232,17 @@ ctx.localStorage.setItem("cutPlanState", JSON.stringify(v7s));
 const v8stations = ctx.loadState().routines.find(r => r.blockKey === "c2").exercises[0].stations;
 eq(v8stations[2], "Farmer or suitcase walks, light dumbbells (switch hands each lap)", "v8: carries replace shadowboxing");
 eq(v8stations.filter((_, i) => i !== 2), [circ.stations[0], circ.stations[1], circ.stations[3]], "v8: the other stations stay");
+
+// ---- v9: hangboard leaves the lifting days; logged history stays ----
+const v8s = JSON.parse(JSON.stringify(ctx.state));
+v8s.slLayoutVersion = 8;
+v8s.routines.find(r => r.blockKey === "1").exercises.unshift({ name: "Hangboard Repeaters", kind: "hangboard", sets: 4, barbell: false });
+v8s.routines.find(r => r.blockKey === "3").exercises.unshift({ name: "Hangboard Repeaters", kind: "hangboard", sets: 4, barbell: false });
+v8s.days["2026-11-20"] = { workout: { type: "resistance", routineId: v8s.routines.find(r => r.blockKey === "1").id, exercises: [{ name: "Hangboard Repeaters", sets: [{ weight: "", reps: 6 }] }] } };
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v8s));
+const v9 = ctx.loadState();
+eq(v9.routines.filter(r => r.program === "homeblock").some(r => r.exercises.some(e => e.kind === "hangboard")), false, "v9: no hangboard in any block day");
+eq(v9.days["2026-11-20"].workout.exercises[0].sets[0].reps, 6, "v9: hangboard sets already logged stay in history");
 
 // ---- every drawing the app points at exists ----
 const missing = [];

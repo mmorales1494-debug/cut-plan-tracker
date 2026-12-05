@@ -991,3 +991,17 @@ a.btn.secondary {
 
 .cardio-stations { margin: 6px 0 0 18px; padding: 0; font-size: 13px; }
 .cardio-stations li { margin: 2px 0; }
+
+/* Hangboard session (Climb tab) */
+.hang-link { width: 100%; margin: 8px 0 2px; padding: 8px; font-size: 13px; }
+.hang-live {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  margin-bottom: 12px; padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+}
+.hang-live-read .rest-dock-label { display: block; }
+.hang-live .rest-dock-actions { display: flex; gap: 8px; }
+.hang-live .rest-dock-actions .btn { flex: 1; }
+.block-header .hang-link { margin-top: 10px; }

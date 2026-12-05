@@ -296,7 +296,8 @@ const EXTRA_PLAN = {
 
 // Five rotating sessions, by session like A/B: Push, Intervals, Pull, Steady, Arms — three
 // lifting days with home cardio between them (no leaving the house). Each has its own warm-up;
-// Push and Arms add a finger warm-up + hangboard; lifts have per-exercise sets, rep range and rest. Weights
+// lifts have per-exercise sets, rep range and rest. The hangboard is its own optional session on
+// the Climb tab (finger warm-up + repeaters), so the lifting days stay pure lifting. Weights
 // go up by double progression: when every set reaches the top of the range, add weight next
 // time. Week 6 is a built-in deload (same weights, half the sets). StrongLifts and Accessory Day
 // stay saved, switched off, while it runs.
@@ -319,7 +320,9 @@ const FINGER_WARMUP_STEPS = [
   { label: "Deep 4-finger pockets, open hand, about half your weight on your feet", hang: { reps: 2, work: 7, rest: 45 } },
   { label: "Deep 4-finger pockets, open hand, most of your weight on your hands", hang: { reps: 2, work: 7, rest: 45 } },
 ];
-// The working sets: 7:3 repeaters, 6 hangs a set. Beastmaker 1000: the deep 4-finger pockets
+// The hangboard session (Climb tab): 7:3 repeaters, 6 hangs a set, 4 sets (2 in a deload week).
+const HANGBOARD_SESSION_SETS = 4;
+// Beastmaker 1000: the deep 4-finger pockets
 // (one hand on each of the pair), all four fingers. Open hand to start; half crimp joins in weeks
 // 4-5. Never full crimp on the board — it's the grip that loads the finger pulleys hardest.
 const BLOCK_REPEATERS = { reps: 6, work: 7, rest: 3, restBetweenSets: 150 };
@@ -339,7 +342,6 @@ const BLOCK_DAYS = [
     key: "1", name: "Push + Squat", short: "Push",
     warmup: ["2 min jumping jacks or jog in place", "Arm circles and cross-body arm swings ×10 each", "Push-ups ×10", "Bodyweight squats ×10", "Scap pull-ups ×8 — hang, pull your shoulder blades down"],
     exercises: [
-      { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },
       { name: "Bench Press", kind: "barbell", sets: 4, reps: [6, 8], rest: 180, start: 150, increment: 5, warmup: "ramp" },
       { name: "Incline Dumbbell Press", kind: "dumbbell", sets: 3, reps: [8, 12], rest: 120, start: 50, increment: 5,
         cue: "Bench back up about 30° — upper chest. Weight is per dumbbell." },
@@ -394,7 +396,6 @@ const BLOCK_DAYS = [
     key: "3", name: "Shoulders + Arms", short: "Arms",
     warmup: ["2 min jumping jacks or jog in place", "Arm circles ×10 each way", "Scap pull-ups ×8", "Push-ups ×10", "Wrist circles and a gentle forearm stretch"],
     exercises: [
-      { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },
       { name: "Overhead Press", kind: "barbell", sets: 3, reps: [6, 8], rest: 150, start: 75, increment: 2.5, warmup: "ramp",
         cue: "Standing, squeeze your glutes, bar travels straight up past your face." },
       { name: "Chin-Up", kind: "bodyweight", sets: 3, reps: [6, 10], rest: 120,

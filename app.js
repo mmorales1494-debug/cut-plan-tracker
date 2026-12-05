@@ -207,6 +207,14 @@ function loadState() {
         });
         parsed.slLayoutVersion = 8;
       }
+      // Layout v9: the hangboard moves out of the lifting days into its own optional session on
+      // the Climb tab. Hangboard sets already logged on past days stay in their history.
+      if (parsed.slLayoutVersion < 9) {
+        parsed.routines.forEach(r => {
+          if (r.program === BLOCK_PROGRAM) r.exercises = r.exercises.filter(e => e.kind !== "hangboard");
+        });
+        parsed.slLayoutVersion = 9;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -303,7 +311,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 8,
+    slLayoutVersion: 9,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
@@ -2162,6 +2170,7 @@ function renderBlockHeader(routine) {
       <div class="meal-item-macro">${routine.cardio
         ? "Home cardio — keeps your engine (and your PFA) in shape without leaving the house. Doesn't touch your lifting weights."
         : BLOCK_EFFORT[week] || "The 6 weeks are done — retest on the InBody under the same conditions and pick what's next. Until then, keep progressing."}${routine.cardio ? "" : deloadExtra}</div>
+      ${routine.cardio ? "" : `<button class="btn secondary hang-link" data-action="goHangboardSession">🧗 Hangboard session (optional) →</button>`}
     </div>
   `;
 }
@@ -2227,7 +2236,7 @@ function renderHangboardBlock(ex, exIdx, cfg, day) {
       <div class="meal-item-macro" style="margin:6px 0 8px;">Each set: ${BLOCK_REPEATERS.reps} hangs, ${BLOCK_REPEATERS.work} s on / ${BLOCK_REPEATERS.rest} s off, ${formatRest(BLOCK_REPEATERS.restBetweenSets)} between sets. The timer logs each set as it finishes.</div>
       ${!fingerWarmupComplete(day) && !done ? `<div class="meal-item-macro" style="color:var(--warn); margin-bottom:8px;">Finish the finger warm-up above first.</div>` : ""}
       ${remaining > 0
-        ? `<button class="btn ${running ? "secondary" : ""}" data-action="startRepeaters" data-ex="${exIdx}" style="width:100%; margin-bottom:8px;" ${running ? "disabled" : ""}>${running ? "Running — controls in the bar below" : `▶ Start ${remaining === ex.sets.length ? "repeaters" : "the last " + remaining} (${remaining} set${remaining === 1 ? "" : "s"})`}</button>`
+        ? `<button class="btn ${running ? "secondary" : ""}" data-action="startRepeaters" data-ex="${exIdx}" style="width:100%; margin-bottom:8px;" ${running ? "disabled" : ""}>${running ? "Running — controls in the bar below" : `▶ Start ${remaining === ex.sets.length ? `repeaters (${remaining} sets)` : `the last ${remaining} set${remaining === 1 ? "" : "s"}`}`}</button>`
         : `<div class="meal-item-macro" style="margin-bottom:8px; color:var(--accent);">All sets done ✓</div>`}
       ${ex.sets.map((st, sIdx) => {
         const hit = Number(st.reps) > 0;
@@ -2604,7 +2613,7 @@ function renderBlockProgramCard() {
         ${started ? `<strong>${week <= BLOCK_WEEKS ? `Week ${week} of ${BLOCK_WEEKS}` : "Block complete"}</strong> — started ${niceDate(started)}.` : "<strong>Not started yet</strong> — week 1 begins with your first logged session."}
         Next session: <strong>${next ? next.name : "—"}</strong>
       </div>
-      <div class="meal-item-macro" style="margin-bottom:10px;">Five sessions that rotate by session — Push → Intervals → Pull → Steady → Arms — so a missed day just shifts the next one, and the cardio lands between lifting days. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. Push and Arms open with a finger warm-up and hangboard.</div>
+      <div class="meal-item-macro" style="margin-bottom:10px;">Five sessions that rotate by session — Push → Intervals → Pull → Steady → Arms — so a missed day just shifts the next one, and the cardio lands between lifting days. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. The hangboard is its own optional session on the Climb tab.</div>
       ${dw
         ? `<div class="meal-item-macro" style="margin-bottom:6px;"><strong>Deload week</strong> through ${niceDate(dw.end)} — weights at ${Math.round(DELOAD_WEEK_FACTOR * 100)}%, not counted toward progression.</div>
            <button class="btn secondary" data-action="endDeloadWeek" style="width:100%; margin-bottom:8px;">End the deload week early</button>`
@@ -4180,6 +4189,10 @@ function finishTimer() {
     const d = state.days[timerContext.dateKey];
     if (d) blockDayProgress(d).fingerDone[timerContext.stepIdx] = true;
   }
+  if (timerContext && timerContext.kind === "sessionFinger") {
+    const d = state.days[timerContext.dateKey];
+    if (d) hangSession(d).fingerDone[timerContext.stepIdx] = true;
+  }
   // A cardio session's length feeds the day's calorie estimate when the workout timer wasn't used.
   if (timerContext && timerContext.kind === "cardio") {
     const d = state.days[timerContext.dateKey];
@@ -4208,6 +4221,16 @@ function timerWorkDone() {
 // A workout's repeaters: each finished set ticks the next open row on that day's hangboard
 // exercise, so stopping halfway still leaves an honest log.
 function hangSetCompleted() {
+  if (timerContext && timerContext.kind === "sessionRepeaters") {
+    const d = state.days[timerContext.dateKey];
+    if (!d) return;
+    const hs = hangSession(d);
+    const i = hs.sets.findIndex(r => !(Number(r) > 0));
+    if (i !== -1) hs.sets[i] = timerConfig.reps;
+    saveState();
+    if (currentTab === "climbing") render();
+    return;
+  }
   if (!timerContext || timerContext.kind !== "repeaters") return;
   const d = state.days[timerContext.dateKey];
   const ex = d && d.workout.exercises[timerContext.exIdx];
@@ -4245,7 +4268,7 @@ function renderHangDock() {
         ? `Switch → ${timerContext.stations[(timerContext.offset + timerCurrentRep) % timerContext.stations.length]}`
         : (timerContext.restLabel || "Easy"))
     : "Rest";
-  const what = cardio ? "Cardio" : timerContext && timerContext.kind === "fingerStep" ? "Finger warm-up" : "Hangboard";
+  const what = cardio ? "Cardio" : timerContext && (timerContext.kind === "fingerStep" || timerContext.kind === "sessionFinger") ? "Finger warm-up" : "Hangboard";
   const progress = cardio
     ? `Round ${timerContext.offset + timerCurrentRep}/${timerContext.offset + timerConfig.reps}`
     : timerConfig.sets > 1
@@ -4338,6 +4361,79 @@ function tickTimer() {
   else renderHangDock();
 }
 
+// ---------- Hangboard session (Climb tab) ----------
+//
+// The hangboard on its own: finger warm-up, then 7:3 repeaters on the shared timer, logged on
+// the day as day.hangboard. Optional — run it before a lift, on a rest day, whenever.
+
+function hangSession(day) {
+  return day.hangboard || (day.hangboard = { fingerDone: [], sets: [] });
+}
+
+function hangSessionWeek(dateKey) {
+  return blockRoutines().length ? blockWeek(dateKey) : 1;
+}
+
+function hangSessionSetCount(dateKey) {
+  return hangSessionWeek(dateKey) === BLOCK_DELOAD_WEEK ? 2 : HANGBOARD_SESSION_SETS;
+}
+
+function renderHangboardSessionCard(day) {
+  const hs = hangSession(day);
+  const total = hangSessionSetCount(viewDate);
+  while (hs.sets.length < total) hs.sets.push("");
+  const sets = hs.sets.slice(0, Math.max(total, hs.sets.filter(r => Number(r) > 0).length));
+  const done = sets.filter(r => Number(r) > 0).length;
+  const week = hangSessionWeek(viewDate);
+  const note = week === BLOCK_DELOAD_WEEK ? BLOCK_HANGBOARD_NOTES.deload : week >= 4 ? BLOCK_HANGBOARD_NOTES.late : BLOCK_HANGBOARD_NOTES.early;
+  const ctx = timerContext && timerContext.dateKey === viewDate ? timerContext.kind : null;
+  const running = (ctx === "sessionFinger" || ctx === "sessionRepeaters") && timerPhase && timerPhase !== "done";
+  const fingersDone = FINGER_WARMUP_STEPS.every((_, i) => hs.fingerDone[i]);
+  const live = running ? `
+    <div class="hang-live">
+      <div class="hang-live-read"><span class="rest-dock-label">${ctx === "sessionFinger" ? "Finger warm-up" : "Repeaters"} · ${timerPhase === "prep" ? "Get ready" : timerPhase === "work" ? "Hang" : timerPhase === "restBetweenSets" ? "Rest between sets" : "Rest"}</span>
+        <div class="rest-dock-clock">${formatMMSS(timerRemaining)}</div>
+        <span class="rest-dock-label">${timerConfig.sets > 1 ? `Set ${timerCurrentSet}/${timerConfig.sets} · ` : ""}hang ${timerCurrentRep}/${timerConfig.reps}</span></div>
+      <div class="rest-dock-actions">
+        ${timerIntervalId ? `<button class="btn secondary" data-action="pauseTimer">Pause</button>` : `<button class="btn secondary" data-action="startTimer">Resume</button>`}
+        <button class="btn secondary" data-action="skipTimerPhase">Skip</button>
+        <button class="btn secondary" data-action="resetTimer">Stop</button>
+      </div>
+    </div>` : "";
+  return `
+    <div class="card">
+      <h2>Hangboard session</h2>
+      <div class="meal-item-macro" style="margin:6px 0 10px;">Optional, about 16 min — before a lift, on a rest day, whenever. ${blockRoutines().length ? `Week ${Math.min(week, BLOCK_WEEKS)} of the home block.` : ""} Logged on this day.</div>
+      ${live}
+      <div class="flow-section ${fingersDone ? "done" : ""}">
+        <div class="flow-title">Finger warm-up <span class="flow-sub">${fingersDone ? "done ✓" : "about 5 min — first, every time"}</span></div>
+        ${FINGER_WARMUP_STEPS.map((st, i) => `
+          <div class="flow-step ${hs.fingerDone[i] ? "done" : ""}">
+            <label class="check-row flow-check ${hs.fingerDone[i] ? "done" : ""}">
+              <input type="checkbox" data-action="toggleSessionFinger" data-idx="${i}" ${hs.fingerDone[i] ? "checked" : ""}>
+              <span>${st.label}${st.hang ? ` — ${st.hang.reps} × ${st.hang.work} s, ${st.hang.rest} s rest` : ""}</span>
+            </label>
+            ${st.hang && !hs.fingerDone[i] ? `<button class="btn secondary flow-go" data-action="startSessionFinger" data-idx="${i}" ${running ? "disabled" : ""}>▶ Start</button>` : ""}
+          </div>`).join("")}
+      </div>
+      <div class="flow-section">
+        <div class="flow-title">Repeaters <span class="flow-sub">${done}/${sets.length} sets · ${BLOCK_REPEATERS.reps} hangs, ${BLOCK_REPEATERS.work} s on / ${BLOCK_REPEATERS.rest} s off, ${formatRest(BLOCK_REPEATERS.restBetweenSets)} between sets</span></div>
+        <div class="meal-item-macro acc-cue">${note}</div>
+        ${done < sets.length
+          ? `<button class="btn" data-action="startSessionRepeaters" style="width:100%; margin:8px 0;" ${running ? "disabled" : ""}>▶ Start ${done ? `the last ${sets.length - done} set${sets.length - done === 1 ? "" : "s"}` : `repeaters (${sets.length} sets)`}</button>`
+          : `<div class="meal-item-macro" style="margin:8px 0; color:var(--accent);">All sets done ✓</div>`}
+        ${sets.map((r, i) => `
+          <div class="set-row-flex">
+            <div class="set-num">${i + 1}</div>
+            <div class="hang-set-label">${BLOCK_REPEATERS.reps} hangs</div>
+            <button class="btn ${Number(r) > 0 ? "" : "secondary"}" data-action="toggleSessionSet" data-idx="${i}" style="min-width:66px; padding:8px 10px;">✓</button>
+          </div>`).join("")}
+        ${renderMediaRow("Hangboard Repeaters", "hangboard repeaters 7 3")}
+      </div>
+    </div>
+  `;
+}
+
 function renderClimbing() {
   const day = getOrCreateDay(viewDate);
   const isIdle = timerPhase === null;
@@ -4417,6 +4513,7 @@ function renderClimbing() {
     : `Last finger session: ${fingerDaysSince} day${fingerDaysSince === 1 ? "" : "s"} ago.`;
 
   return `
+    ${renderHangboardSessionCard(day)}
     <div class="card">
       <h2>Hangboard Timer</h2>
       <div class="meal-item-macro" style="margin-bottom:10px;">${fingerRecoveryNote}</div>
@@ -4837,6 +4934,34 @@ document.getElementById("view-root").addEventListener("click", e => {
     saveState();
     if (!wasDone) startRestTimer(blockRestAfter(day, exIdx, cfg));
     render(); return;
+  }
+  if (action === "goHangboardSession") {
+    currentTab = "climbing";
+    window.scrollTo(0, 0);
+    render(); return;
+  }
+  if (action === "startSessionFinger") {
+    const idx = Number(el.dataset.idx);
+    const step = FINGER_WARMUP_STEPS[idx];
+    if (!step || !step.hang) return;
+    startHangTimer({ sets: 1, reps: step.hang.reps, work: step.hang.work, rest: step.hang.rest }, { kind: "sessionFinger", dateKey: viewDate, stepIdx: idx });
+    return;
+  }
+  if (action === "startSessionRepeaters") {
+    const hs = hangSession(day);
+    const total = hangSessionSetCount(viewDate);
+    while (hs.sets.length < total) hs.sets.push("");
+    const remaining = hs.sets.filter(r => !(Number(r) > 0)).length;
+    if (!remaining) return;
+    if (!FINGER_WARMUP_STEPS.every((_, i) => hs.fingerDone[i]) && !hs.sets.some(r => Number(r) > 0) && !confirm("Finger warm-up isn't ticked off yet. Start the repeaters anyway?")) return;
+    startHangTimer({ sets: remaining, ...BLOCK_REPEATERS }, { kind: "sessionRepeaters", dateKey: viewDate });
+    return;
+  }
+  if (action === "toggleSessionSet") {
+    const hs = hangSession(day);
+    const i = Number(el.dataset.idx);
+    hs.sets[i] = Number(hs.sets[i]) > 0 ? "" : BLOCK_REPEATERS.reps;
+    saveState(); render(); return;
   }
   if (action === "startFingerStep") {
     const idx = Number(el.dataset.idx);
@@ -5437,6 +5562,10 @@ document.getElementById("view-root").addEventListener("change", e => {
   }
   // Warm-ups are checked off, not logged: ticking one starts the warm-up rest, unticking a
   // mis-tap just clears it. Pins the day so a routine re-sync can't wipe the ticks.
+  if (action === "toggleSessionFinger") {
+    hangSession(day).fingerDone[Number(el.dataset.idx)] = el.checked;
+    saveState(); render(); return;
+  }
   if (action === "toggleBlockWarmup" || action === "toggleFingerStep") {
     const prog = blockDayProgress(day);
     const list = action === "toggleBlockWarmup" ? prog.warmupDone : prog.fingerDone;
