@@ -1005,3 +1005,5 @@ a.btn.secondary {
 .hang-live .rest-dock-actions { display: flex; gap: 8px; }
 .hang-live .rest-dock-actions .btn { flex: 1; }
 .block-header .hang-link { margin-top: 10px; }
+.extra-add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.extra-add-row .btn { flex: 1 1 auto; }

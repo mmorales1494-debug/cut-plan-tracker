@@ -67,6 +67,53 @@ for (const plan of ["A", "B"]) {
   S.equipment = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: true };
   for (const p of ctx.extraSuggestions(dayOf(r), today)) eq(!!ctx.extraConfig(p.name), true, `${p.name} is in the catalog`);
 }
+// ---- the home block: 3–4 ranked add-ons per lifting day, a core finisher on cardio days ----
+S.days = {};
+S.equipment = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: true };
+const vmGet = name => require("vm").runInContext(name, ctx);
+const blk = key => ctx.blockRoutine(vmGet("BLOCK_DAYS").find(d => d.key === key));
+const blockDay = key => { const r = blk(key); r.id = "routine_block_" + key; S.routines.push(r); return dayOf(r, r.exercises.map(e => e.name)); };
+const push = blockDay("1"), pull = blockDay("2"), arms = blockDay("3"), ints = blockDay("c1"), steady = blockDay("c2");
+const labels = d => ctx.extraSuggestions(d, today).map(p => p.label);
+eq(labels(push), ["Chest", "Rear delts", "Abs", "Calves"], "Push: chest, rear delts, abs, calves");
+eq(labels(pull), ["Biceps", "Traps", "Hamstrings", "Grip"], "Pull: biceps, traps, hamstrings, grip");
+eq(labels(arms), ["Triceps", "Rear delts", "Abs", "Legs"], "Arms: triceps, rear delts, abs, legs");
+eq(labels(ints), ["Core"], "Intervals: core finisher");
+eq(labels(steady), ["Core"], "Steady: core finisher");
+for (const d of [push, pull, arms, ints, steady]) {
+  for (const p of ctx.extraSuggestions(d, today)) eq(!!ctx.extraConfig(p.name) && !!p.reason && (p.done || p.minutes > 0), true, `${p.name} is in the catalog, with a reason and a time`);
+}
+for (const slot of ["block1", "block2", "block3", "blockc1", "blockc2"].flatMap(k => vmGet("EXTRA_PLAN")[k])) {
+  for (const n of slot.options) eq(!!vmGet("EXTRA_EXERCISES").find(x => x.name === n), true, `${n} (${slot.label}) is in the catalog`);
+}
+// the seated leg curl sits on the Pull day itself once there's a low pulley -> the hamstring slot shows as done
+eq(ctx.extraSuggestions(pull, today).find(p => p.label === "Hamstrings").done, pull.workout.exercises.some(e => e.name === "Seated Cable Leg Curl"), "hamstring slot done when the day already has the leg curl");
+S.equipment.lowPulley = false;
+const pullNoLow = dayOf(blk("2"), ["Weighted Pull-Up"]);
+pullNoLow.workout.routineId = "routine_block_2";
+eq(ctx.extraSuggestions(pullNoLow, today).find(p => p.label === "Hamstrings").name, "Lying Dumbbell Leg Curl", "no low pulley -> lying dumbbell leg curls");
+// gear-free add-ons (barbell rollouts, planks) need nothing checked
+S.equipment = { dumbbells: false, ezBar: false, cable: false, pullupBar: true, bands: false, lowPulley: false };
+eq(ctx.ownsEquipment(undefined), true, "no `needs` means always owned");
+eq(names(ctx.extraSuggestions(ints, today)), ["Plank"], "no gear at all: planks still come up");
+S.equipment = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: true };
+// rotation inside a block slot
+S.days["2026-11-05"] = { workout: { type: "resistance", routineId: "routine_block_1", exercises: [
+  { name: "Cable Fly (High to Low)", extra: true, sets: [{ weight: lb(15), reps: 12 }] },
+] } };
+eq(ctx.extraSuggestions(push, today)[0].name, "Incline Dumbbell Fly", "cable flys last time -> incline dumbbell flys");
+S.days = {};
+
+// ---- "Add ~10 min" / "Add ~15 min": the top picks that fit, in order ----
+const mins = (...m) => m.map((minutes, i) => ({ name: "x" + i, minutes }));
+eq(ctx.extraTimeChoices(mins(5, 5, 4, 4)), [{ minutes: 10, count: 2 }, { minutes: 15, count: 3 }], "5+5 fits 10; 5+5+4 fits 15");
+eq(ctx.extraTimeChoices(mins(6, 6, 6)), [{ minutes: 10, count: 1 }, { minutes: 15, count: 2 }], "stops at the first one that doesn't fit");
+eq(ctx.extraTimeChoices(mins(4, 4)), [], "no time buttons when everything fits anyway");
+eq(ctx.extraTimeChoices(mins(12, 3)), [], "nothing fits in 10 or 15 without skipping the top pick");
+eq(ctx.extraTimeChoices(mins(5, 4, 7, 4)), [{ minutes: 10, count: 2 }], "15 would add the same two -> one button");
+eq(ctx.extrasWithin(mins(5, 5, 4, 4), 10).map(x => x.name), ["x0", "x1"], "Add ~10 min adds the top two");
+eq(ctx.extrasWithin(mins(5, 6, 4), 10).map(x => x.name), ["x0"], "never skips one to fit a later one");
+
 ctx.localStorage.setItem("cutPlanState", JSON.stringify({ meta: {}, targets: {}, days: {}, customItems: {}, checklistItems: [], routines: [] }));
 eq(ctx.loadState().equipment.cable, true, "equipment added on load");
 

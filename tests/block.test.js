@@ -179,7 +179,7 @@ eq(cd.workout.exercises[0].sets[0].reps, 3, "three finished work intervals = 3 r
 run(`timerIntervalId = null;`); ctx.finishTimer();
 eq(cd.workout.durationMinutes, Math.round((10 * 40 + 9 * 80) / 60), "session length recorded for calories");
 eq(ctx.blockRestAfter(cd, 0, C1.exercises[0]), 0, "no rest timer after cardio");
-eq(ctx.extraPlanFor(cd), [], "no add-on panel on cardio days");
+eq(ctx.extraPlanFor(cd).map(s => s.label), ["Core"], "cardio days: just a short core finisher");
 const steady = layOut(k(1), C2);
 eq(steady.workout.exercises[0].sets[0].target, 8, "steady circuit: 8 × 3 min");
 // the rotation runs through cardio: after Push comes Intervals, then Pull

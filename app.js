@@ -2078,7 +2078,7 @@ function renderAccessoryBlock(ex, exIdx, cfg) {
 function extraConfig(name) {
   const x = EXTRA_EXERCISES.find(e => e.name === name);
   if (!x) return null;
-  return { name, extra: true, perSide: !!x.perSide, accessory: { sets: x.sets, reps: x.reps, unit: x.unit } };
+  return { name, extra: true, perSide: !!x.perSide, cue: x.cue, accessory: { sets: x.sets, reps: x.reps, unit: x.unit, bodyweight: !!x.bodyweight } };
 }
 
 // The accessory config for an exercise on the day: an add-on, a routine accessory, or none.
@@ -2089,6 +2089,7 @@ function accessoryConfigFor(routine, ex) {
 }
 
 function ownsEquipment(id) {
+  if (!id) return true; // barbell, bench, plates — every setup has them
   const eq = state.equipment || DEFAULT_EQUIPMENT;
   return !!eq[id];
 }
@@ -2123,8 +2124,30 @@ function extraSuggestions(day, dateKey) {
   return picks;
 }
 
+// "Add ~10 min" / "Add ~15 min": the most important add-ons that fit, in order (never skipping
+// one to squeeze a later one in) — a button only when it adds something less than everything.
+function extrasWithin(open, limit) {
+  const out = [];
+  let total = 0;
+  for (const x of open) {
+    if (total + x.minutes > limit) break;
+    total += x.minutes;
+    out.push(x);
+  }
+  return out;
+}
+
+function extraTimeChoices(open) {
+  const out = [];
+  for (const limit of [10, 15]) {
+    const count = extrasWithin(open, limit).length;
+    if (count && count < open.length && !out.some(c => c.count === count)) out.push({ minutes: limit, count });
+  }
+  return out;
+}
+
 function renderExtraPanel(day) {
-  if (!extraPlanFor(day).length) return ""; // cardio days: nothing to add
+  if (!extraPlanFor(day).length) return "";
   if (!extraPanelOpen) {
     return `<button class="btn secondary extra-toggle" data-action="toggleExtraPanel" style="width:100%; margin-top:8px;">⏱ Have extra time? Finish the session</button>`;
   }
@@ -2139,13 +2162,17 @@ function renderExtraPanel(day) {
         <div class="extra-pick ${x.done ? "done" : ""}">
           <div class="extra-num">${i + 1}</div>
           <div style="flex:1; min-width:0;">
-            <div class="meal-item-label">${x.name}${x.done ? "" : ` <span class="recurring-tag">${x.sets}×${x.reps}${x.perSide ? "/side" : ""} · ~${x.minutes} min</span>`}</div>
+            <div class="meal-item-label">${x.name}${x.done ? "" : ` <span class="recurring-tag">${x.sets}×${x.reps}${x.unit === "sec" ? "s" : ""}${x.perSide ? "/side" : ""} · ~${x.minutes} min</span>`}</div>
             <div class="meal-item-macro"><strong>${x.label}:</strong> ${x.reason}</div>
           </div>
           ${x.done ? `<span class="extra-added">Added ✓</span>` : `<button class="btn" data-action="addExtra" data-name="${x.name}">Add</button>`}
         </div>
       `).join("")}
-      ${open.length > 1 ? `<button class="btn" data-action="addAllExtras" style="width:100%; margin-top:10px;">Add all ${open.length} (~${minutes} min)</button>` : ""}
+      ${open.length > 1 ? `
+        <div class="extra-add-row">
+          ${extraTimeChoices(open).map(c => `<button class="btn secondary" data-action="addExtrasMinutes" data-min="${c.minutes}">Add ~${c.minutes} min (${c.count})</button>`).join("")}
+          <button class="btn" data-action="addAllExtras">Add all ${open.length} (~${minutes} min)</button>
+        </div>` : ""}
       ${!picks.length ? `<div class="empty-state">Nothing to suggest with the equipment in Settings.</div>` : ""}
     </div>
   `;
@@ -4921,8 +4948,10 @@ document.getElementById("view-root").addEventListener("click", e => {
     extraPanelOpen = !extraPanelOpen;
     render(); return;
   }
-  if (action === "addExtra" || action === "addAllExtras") {
-    const names = action === "addExtra" ? [el.dataset.name] : extraSuggestions(day, viewDate).filter(p => !p.done).map(p => p.name);
+  if (action === "addExtra" || action === "addAllExtras" || action === "addExtrasMinutes") {
+    const open = extraSuggestions(day, viewDate).filter(p => !p.done);
+    const names = action === "addExtra" ? [el.dataset.name]
+      : (action === "addExtrasMinutes" ? extrasWithin(open, Number(el.dataset.min)) : open).map(p => p.name);
     for (const name of names) {
       const cfg = extraConfig(name);
       if (cfg) day.workout.exercises.push({ name, barbell: false, sets: slAccessoryRows(cfg, viewDate), extra: true });

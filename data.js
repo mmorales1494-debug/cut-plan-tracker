@@ -239,14 +239,16 @@ const EQUIPMENT_OPTIONS = [
 const DEFAULT_EQUIPMENT = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: false };
 
 // The add-ons. sets x reps are where to start with no history; after that they open at
-// whatever you did last time. perSide shows "each side" on the reps.
+// whatever you did last time. perSide shows "each side" on the reps; unit "sec" logs seconds;
+// no `needs` means nothing beyond the barbell, bench and plates every setup has.
 const EXTRA_EXERCISES = [
   { name: "Face Pull", needs: "cable", sets: 3, reps: 15, minutes: 5 },
   { name: "Skull Crusher (EZ Bar)", needs: "ezBar", sets: 3, reps: 10, minutes: 6 },
   { name: "Tricep Pushdown", needs: "cable", sets: 3, reps: 12, minutes: 5 },
   { name: "Tricep Kickback (Dumbbell)", needs: "dumbbells", sets: 3, reps: 12, minutes: 5, perSide: true },
   { name: "Pallof Press", needs: "cable", sets: 3, reps: 10, minutes: 5, perSide: true },
-  { name: "Cable Crunch", needs: "cable", sets: 3, reps: 15, minutes: 4 },
+  { name: "Cable Crunch", needs: "cable", sets: 3, reps: 15, minutes: 4,
+    cue: "Kneel facing the rack, rope from the top pulley behind your head; crunch your ribs toward your hips — hips stay still." },
   { name: "Seated Cable Row", needs: "cable", sets: 3, reps: 10, minutes: 6 },
   { name: "Hammer Curl", needs: "dumbbells", sets: 3, reps: 10, minutes: 5 },
   { name: "Lateral Raise", needs: "dumbbells", sets: 3, reps: 12, minutes: 5 },
@@ -254,6 +256,24 @@ const EXTRA_EXERCISES = [
   { name: "Cable Fly (High to Low)", needs: "cable", sets: 2, reps: 12, minutes: 5, perSide: true },
   { name: "Farmer Carry", needs: "dumbbells", sets: 3, reps: 40, minutes: 5, unit: "sec" },
   { name: "Bulgarian Split Squat", needs: "dumbbells", sets: 2, reps: 8, minutes: 6, perSide: true },
+  { name: "Incline Dumbbell Fly", needs: "dumbbells", sets: 2, reps: 12, minutes: 5,
+    cue: "Bench at about 30°, a slight bend in the elbows; lower until you feel a deep stretch across your chest." },
+  { name: "Reverse Dumbbell Fly", needs: "dumbbells", sets: 3, reps: 15, minutes: 5,
+    cue: "Forehead or chest on the incline bench, light dumbbells; lift out to the sides leading with your elbows." },
+  { name: "Dumbbell Shrug", needs: "dumbbells", sets: 3, reps: 12, minutes: 4,
+    cue: "Heavy dumbbells at your sides; shrug straight up toward your ears, pause, lower slowly — no rolling." },
+  { name: "Concentration Curl", needs: "dumbbells", sets: 2, reps: 12, minutes: 4, perSide: true,
+    cue: "Seated, elbow braced against the inside of your thigh; curl and squeeze at the top." },
+  { name: "Standing Calf Raise (Dumbbell)", needs: "dumbbells", sets: 3, reps: 15, minutes: 4,
+    cue: "Balls of your feet on a 45 lb plate, dumbbell in one hand, other hand on the rack. Full stretch at the bottom, pause at the top." },
+  { name: "Lying Dumbbell Leg Curl", needs: "dumbbells", sets: 3, reps: 10, minutes: 5,
+    cue: "Face down on the bench, knees just off the end, a dumbbell squeezed between your feet. Curl it up, lower over about 3 seconds." },
+  { name: "Seated Cable Leg Curl", needs: "lowPulley", sets: 3, reps: 12, minutes: 6, perSide: true,
+    cue: "Face the rack, ankle strap on, leg out straight; pull your heel back under the bench. Hold that thigh down." },
+  { name: "Barbell Rollout (Knees)", sets: 3, reps: 8, minutes: 4, bodyweight: true,
+    cue: "Bar loaded with 45s so it rolls. Kneel, roll out only as far as your lower back stays flat, pull back with your abs." },
+  { name: "Plank", sets: 3, reps: 45, minutes: 4, unit: "sec", bodyweight: true,
+    cue: "Forearms down, squeeze glutes and abs, straight line from head to heels." },
 ];
 
 // What to add to finish each workout, in order — if there's time for one thing, it's the
@@ -276,11 +296,40 @@ const EXTRA_PLAN = {
     { label: "Grip", options: ["Hammer Curl"],
       reason: "Grip for heavier deadlifts — can stand in for your regular curls today." },
   ],
-  // The 6-week home block: each day's "if you have time" add-on.
-  block1: [{ label: "Chest", options: ["Cable Fly (High to Low)"], reason: "A little more chest — single arm, high pulley sweeping down and across." }],
-  // (cardio days have no add-on: blockc1/blockc2 are deliberately absent)
-  block2: [{ label: "Grip", options: ["Farmer Carry"], reason: "Grip and core for climbing — heaviest dumbbells you can hold the whole time." }],
-  block3: [{ label: "Legs", options: ["Bulgarian Split Squat"], reason: "Single-leg strength and balance, without adding much leg size." }],
+  // The 6-week home block, aimed at size: what each day leaves out, most important first.
+  block1: [
+    { label: "Chest", options: ["Cable Fly (High to Low)", "Incline Dumbbell Fly"],
+      reason: "More chest volume — the stretch at the bottom is what grows it." },
+    { label: "Rear delts", options: ["Face Pull", "Reverse Dumbbell Fly"],
+      reason: "Pressing builds the front of your shoulders; the back makes them look round from every angle." },
+    { label: "Abs", options: ["Cable Crunch", "Barbell Rollout (Knees)"],
+      reason: "Visible abs need muscle there, not just leanness." },
+    { label: "Calves", options: ["Standing Calf Raise (Dumbbell)"],
+      reason: "Nothing else in the plan trains them." },
+  ],
+  block2: [
+    { label: "Biceps", options: ["Concentration Curl"],
+      reason: "Extra biceps while they're warm from pulling." },
+    { label: "Traps", options: ["Dumbbell Shrug"],
+      reason: "Upper traps fill out the line from neck to shoulder." },
+    { label: "Hamstrings", options: ["Seated Cable Leg Curl", "Lying Dumbbell Leg Curl"],
+      reason: "Knee-bend hamstring work the Romanian deadlifts don't cover." },
+    { label: "Grip", options: ["Farmer Carry"],
+      reason: "Grip and core — heaviest dumbbells you can hold the whole time." },
+  ],
+  block3: [
+    { label: "Triceps", options: ["Tricep Kickback (Dumbbell)", "Tricep Pushdown"],
+      reason: "Triceps are two-thirds of your upper arm — one more angle." },
+    { label: "Rear delts", options: ["Reverse Dumbbell Fly", "Face Pull"],
+      reason: "Balances the pressing for rounder shoulders." },
+    { label: "Abs", options: ["Barbell Rollout (Knees)", "Cable Crunch", "Plank"],
+      reason: "Direct ab work — they grow like any other muscle." },
+    { label: "Legs", options: ["Bulgarian Split Squat"],
+      reason: "Single-leg strength and balance, without adding much leg size." },
+  ],
+  // Cardio days: a short core finisher.
+  blockc1: [{ label: "Core", options: ["Plank", "Cable Crunch", "Barbell Rollout (Knees)"], reason: "A short core finisher while you're already warm." }],
+  blockc2: [{ label: "Core", options: ["Barbell Rollout (Knees)", "Plank", "Cable Crunch"], reason: "A short core finisher while you're already warm." }],
   // Any other lifting day (a freeform routine).
   default: [
     { label: "Shoulder health", options: ["Face Pull", "Band External Rotation"],
@@ -436,6 +485,11 @@ const EXERCISE_MEDIA = {
   "Back Extension": "0103",
   "Tricep Kickback (Dumbbell)": "0196",
   "Incline Dumbbell Curl": "0214",
+  "Incline Dumbbell Fly": "0062",
+  "Reverse Dumbbell Fly": "0032",
+  "Dumbbell Shrug": "0005",
+  "Concentration Curl": "0220",
+  "Barbell Rollout (Knees)": "0286",
 };
 
 // ---------- Accessory Day ----------

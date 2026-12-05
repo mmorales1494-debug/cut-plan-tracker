@@ -72,6 +72,13 @@ drawing, where one exists) and **Watch a demo**.
   **Workouts → Switch back to StrongLifts** (and back again) is one tap; no history is lost.
 - **Gear:** the seated cable leg curl appears once **Settings → Equipment → Low pulley** is
   checked.
+- **Have extra time?** Each lifting day ranks 4 add-ons, most important first: **Push** — chest
+  (cable or incline dumbbell flys), rear delts (face pulls or reverse flys), abs (cable crunches
+  or barbell rollouts), calves; **Pull** — concentration curls, shrugs, hamstring curls, farmer
+  carries; **Arms** — triceps (kickbacks or pushdowns), rear delts, abs, Bulgarian split squats.
+  Cardio days get one short core finisher (planks, crunches or rollouts). **Add ~10 min** /
+  **Add ~15 min** add the top ones that fit, in order; **Add all** adds the lot. Options rotate
+  so the one done least recently comes up.
 
 Exercise drawings are by Everkinetic (CC BY-SA 4.0) — see `NOTICE.md`.
 
