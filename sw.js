@@ -1,4 +1,4 @@
-const CACHE_NAME = "ledge-shell-v6";
+const CACHE_NAME = "ledge-shell-v7";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -37,6 +37,8 @@ const SHELL_FILES = [
   "./media/exercises/0196-tension.png",
   "./media/exercises/0206-relaxation.png",
   "./media/exercises/0206-tension.png",
+  "./media/exercises/0214-relaxation.png",
+  "./media/exercises/0214-tension.png",
   "./media/exercises/0224-relaxation.png",
   "./media/exercises/0224-tension.png",
   "./media/exercises/0226-relaxation.png",

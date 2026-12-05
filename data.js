@@ -366,8 +366,8 @@ const BLOCK_DAYS = [
     key: "2", name: "Pull + Hinge + Core", short: "Pull",
     warmup: ["2 min jumping jacks or jog in place", "Arm swings ×10", "Scap pull-ups ×8", "Bodyweight good mornings ×10, hands on your head", "Dead hang 2 × 15 s"],
     exercises: [
-      { name: "Weighted Pull-Up", kind: "weighted", sets: 4, reps: [4, 6], rest: 180, start: 10, increment: 2.5, warmup: "bodyweight",
-        cue: "Weight clipped to the harness belay loop with a locking carabiner. Full hang at the bottom." },
+      { name: "Weighted Pull-Up", kind: "weighted", sets: 3, reps: [6, 10], rest: 150, start: 0, increment: 2.5, warmup: "bodyweight",
+        cue: "Start at bodyweight. Once every set hits 10, clip 2.5–5 lb to the harness belay loop with a locking carabiner. Full hang at the bottom, chest to the bar." },
       { name: "Romanian Deadlift", kind: "barbell", sets: 3, reps: [6, 10], rest: 120, start: 135, increment: 5, warmup: "ramp",
         cue: "Soft knees, push your hips back, bar close to your legs; stop when your hamstrings are stretched, back flat." },
       { name: "Seated Cable Leg Curl", kind: "cable", sets: 3, reps: [10, 12], rest: 90, start: null, increment: 5, perSide: true, needs: "lowPulley",
@@ -408,8 +408,8 @@ const BLOCK_DAYS = [
         cue: "Lower to your forehead or just behind it; elbows point at the ceiling." },
       { name: "Lateral Raise", kind: "dumbbell", sets: 3, reps: [12, 20], rest: 60, start: 15, increment: 5, superset: "B",
         cue: "Slight lean forward, lead with the elbows, stop at shoulder height." },
-      { name: "Reverse Wrist Curl", kind: "dumbbell", sets: 2, reps: [15, 20], rest: 60, start: 10, increment: 5, superset: "B",
-        cue: "Forearms on your thighs, palms down; lower slowly. Protects against climber's elbow." },
+      { name: "Incline Dumbbell Curl", kind: "dumbbell", sets: 3, reps: [8, 12], rest: 60, start: 20, increment: 5, superset: "B",
+        cue: "Bench back at about 45°, arms hanging straight down behind you. Curl without letting your elbows drift forward — the stretch at the bottom is the point." },
     ],
   },
 ];
@@ -435,6 +435,7 @@ const EXERCISE_MEDIA = {
   "Seated Cable Row": "0025",
   "Back Extension": "0103",
   "Tricep Kickback (Dumbbell)": "0196",
+  "Incline Dumbbell Curl": "0214",
 };
 
 // ---------- Accessory Day ----------

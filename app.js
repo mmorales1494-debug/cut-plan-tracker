@@ -215,6 +215,24 @@ function loadState() {
         });
         parsed.slLayoutVersion = 9;
       }
+      // Layout v10: more bodybuilding, less climbing prep — weighted pull-ups in a 6–10 range for
+      // the lats, and incline dumbbell curls (biceps in the stretch) instead of reverse wrist
+      // curls. A pull-up entry you've already re-tuned yourself is left as you set it.
+      if (parsed.slLayoutVersion < 10) {
+        const pull = BLOCK_DAYS.find(d => d.key === "2").exercises.find(e => e.name === "Weighted Pull-Up");
+        const curl = BLOCK_DAYS.find(d => d.key === "3").exercises.find(e => e.name === "Incline Dumbbell Curl");
+        parsed.routines.forEach(r => {
+          if (r.program !== BLOCK_PROGRAM) return;
+          r.exercises = r.exercises.map(e => {
+            if (e.name === "Weighted Pull-Up" && e.sets === 4 && e.reps && e.reps[0] === 4 && e.reps[1] === 6) {
+              return { ...e, sets: pull.sets, reps: pull.reps.slice(), rest: pull.rest, start: pull.start, cue: pull.cue };
+            }
+            if (e.name === "Reverse Wrist Curl") return { ...JSON.parse(JSON.stringify(curl)), barbell: false, superset: e.superset || curl.superset };
+            return e;
+          });
+        });
+        parsed.slLayoutVersion = 10;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -311,7 +329,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 9,
+    slLayoutVersion: 10,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
@@ -2284,7 +2302,7 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
   const firstWeighted = ex.sets.find(st => st.weight !== "" && st.weight != null);
   const workKg = firstWeighted ? firstWeighted.weight : p.weightKg;
   const warmups = cfg.warmup === "ramp" && Number(workKg) > 0 ? slWarmupSets(workKg, cfg)
-    : cfg.warmup === "bodyweight" ? [{ label: "Bodyweight", reps: 5 }, { label: "Bodyweight", reps: 3 }] : [];
+    : cfg.warmup === "bodyweight" ? (Number(workKg) > 0 ? [{ label: "Bodyweight", reps: 5 }, { label: "Bodyweight", reps: 3 }] : [{ label: "Bodyweight, easy", reps: 3 }]) : [];
   const weightPlaceholder = cfg.kind === "bodyweight" ? "BW" : cfg.kind === "weighted" ? `+${state.weightUnit}` : state.weightUnit;
   return `
     <div class="exercise-block">

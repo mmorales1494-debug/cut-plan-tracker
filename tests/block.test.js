@@ -92,9 +92,14 @@ S.platePairs.lb["1.25"] = 0;
 
 // weighted pull-ups and bodyweight chin-ups
 const wpu = D2.exercises.find(e => e.name === "Weighted Pull-Up");
-eq(show(ctx.blockPrescription(wpu, k(1)).weightKg), 10, "weighted pull-ups start at +10");
-S.days[k(1)].workout.exercises.push({ name: "Weighted Pull-Up", sets: [10, 10, 10, 10].map(w => ({ weight: lb(w), reps: 6 })) });
-eq(show(ctx.blockPrescription(wpu, k(2)).weightKg), 12.5, "then +2.5");
+eq([wpu.sets, wpu.reps], [3, [6, 10]], "pull-ups: 3 × 6–10 for the lats");
+eq(show(ctx.blockPrescription(wpu, k(1)).weightKg), 0, "weighted pull-ups start at bodyweight");
+S.days[k(1)].workout.exercises.push({ name: "Weighted Pull-Up", sets: [0, 0, 0].map(w => ({ weight: w, reps: 8 })) });
+eq([ctx.blockPrescription(wpu, k(2)).status, ctx.blockPrescription(wpu, k(2)).targets], ["repeat", [9, 9, 9]], "8s at bodyweight -> aim for 9s");
+S.days[k(1)].workout.exercises.find(e => e.name === "Weighted Pull-Up").sets.forEach(st => { st.reps = 10; });
+eq(show(ctx.blockPrescription(wpu, k(2)).weightKg), 2.5, "every set at 10 -> clip on 2.5");
+eq(D3.exercises.some(e => e.name === "Reverse Wrist Curl"), false, "reverse wrist curls gone");
+eq(D3.exercises.find(e => e.name === "Incline Dumbbell Curl").superset, "B", "incline curls pair with lateral raises");
 const chin = D3.exercises.find(e => e.name === "Chin-Up");
 S.days[k(1)].workout.exercises.push({ name: "Chin-Up", sets: [0, 0, 0].map(() => ({ weight: "", reps: 10 })) });
 eq(ctx.blockPrescription(chin, k(2)).status, "top", "chin-ups at 10s -> time to add weight");
@@ -243,6 +248,25 @@ ctx.localStorage.setItem("cutPlanState", JSON.stringify(v8s));
 const v9 = ctx.loadState();
 eq(v9.routines.filter(r => r.program === "homeblock").some(r => r.exercises.some(e => e.kind === "hangboard")), false, "v9: no hangboard in any block day");
 eq(v9.days["2026-11-20"].workout.exercises[0].sets[0].reps, 6, "v9: hangboard sets already logged stay in history");
+
+// ---- v10: pull-up range and the curl swap, on an existing block ----
+const v9s = JSON.parse(JSON.stringify(ctx.state));
+v9s.slLayoutVersion = 9;
+const v9pull = v9s.routines.find(r => r.blockKey === "2").exercises.find(e => e.name === "Weighted Pull-Up");
+Object.assign(v9pull, { sets: 4, reps: [4, 6], rest: 180, start: 10 });
+const v9arms = v9s.routines.find(r => r.blockKey === "3");
+v9arms.exercises = v9arms.exercises.map(e => e.name === "Incline Dumbbell Curl"
+  ? { name: "Reverse Wrist Curl", kind: "dumbbell", sets: 2, reps: [15, 20], rest: 60, start: 10, increment: 5, superset: "B", barbell: false } : e);
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v9s));
+let v10 = ctx.loadState();
+let p10 = v10.routines.find(r => r.blockKey === "2").exercises.find(e => e.name === "Weighted Pull-Up");
+eq([p10.sets, p10.reps, p10.start], [3, [6, 10], 0], "v10: pull-ups move to 3 × 6–10 from bodyweight");
+const a10 = v10.routines.find(r => r.blockKey === "3").exercises;
+eq([a10.some(e => e.name === "Reverse Wrist Curl"), a10.find(e => e.name === "Incline Dumbbell Curl").superset], [false, "B"], "v10: incline curls in the wrist curl's slot");
+Object.assign(v9pull, { sets: 5, reps: [3, 5] }); // tuned by hand -> left alone
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v9s));
+p10 = ctx.loadState().routines.find(r => r.blockKey === "2").exercises.find(e => e.name === "Weighted Pull-Up");
+eq([p10.sets, p10.reps], [5, [3, 5]], "v10: a pull-up scheme you changed yourself stays");
 
 // ---- every drawing the app points at exists ----
 const missing = [];
