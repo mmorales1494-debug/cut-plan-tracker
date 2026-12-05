@@ -316,14 +316,16 @@ const BLOCK_EFFORT = {
 const FINGER_WARMUP_STEPS = [
   { label: "Open and close your fists ×20, then wrist circles ×10 each way" },
   { label: "Jugs, feet on the chair", hang: { reps: 2, work: 10, rest: 45 } },
-  { label: "Training edge, about half your weight on your feet", hang: { reps: 2, work: 7, rest: 45 } },
-  { label: "Training edge, most of your weight on your hands", hang: { reps: 2, work: 7, rest: 45 } },
+  { label: "Deep 4-finger pockets, open hand, about half your weight on your feet", hang: { reps: 2, work: 7, rest: 45 } },
+  { label: "Deep 4-finger pockets, open hand, most of your weight on your hands", hang: { reps: 2, work: 7, rest: 45 } },
 ];
-// The working sets: 7:3 repeaters, 6 hangs a set.
+// The working sets: 7:3 repeaters, 6 hangs a set. Beastmaker 1000: the deep 4-finger pockets
+// (one hand on each of the pair), all four fingers. Open hand to start; half crimp joins in weeks
+// 4-5. Never full crimp on the board — it's the grip that loads the finger pulleys hardest.
 const BLOCK_REPEATERS = { reps: 6, work: 7, rest: 3, restBetweenSets: 150 };
 const BLOCK_HANGBOARD_NOTES = {
-  early: "Biggest flat edge on the Beastmaker, open hand (don't crimp), feet on the chair taking some weight. Finish feeling like you could do 2 more sets.",
-  late: "Feet off the chair if last week's final set still felt easy — same edge, open hand.",
+  early: "Deep 4-finger pockets (one hand on each), all four fingers, open hand — no crimping. Feet on the chair taking some weight. Finish feeling like you could do 2 more sets.",
+  late: "Same deep 4-finger pockets: half crimp (thumb off, never wrapped) on sets 1 and 3, open hand on 2 and 4. Last week easy? Less weight on the chair first, then feet off. Sharp pain at a finger base = stop.",
   deload: "Deload: 2 easy sets.",
 };
 
