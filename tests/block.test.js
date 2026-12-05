@@ -182,6 +182,25 @@ eq(layOut(k(1)).workout.routineId, C1.id, "after Push: Intervals");
 logAll(k(1));
 eq(layOut(k(2)).workout.routineId, D2.id, "after Intervals: Pull");
 
+// ---- Skip: jumps to the next phase as if the current one ran out ----
+S.days = {};
+const sk = layOut(today, C1);
+run(`timerIntervalId = null; timerConfig = { sets: 1, reps: 3, work: 40, rest: 80, restBetweenSets: 0 };
+  timerContext = { kind: "cardio", dateKey: "${today}", exIdx: 0, offset: 0 };
+  timerPhase = "prep"; timerPrepReturn = { phase: "work", remaining: 40 }; timerRemaining = 3; timerCurrentRep = 1; timerCurrentSet = 1;
+  timerPhaseEndAt = Date.now() + 3000;`);
+ctx.skipTimerPhase();
+eq(run("[timerPhase, timerRemaining]"), ["work", 40], "skip prep -> straight into work");
+eq(Math.abs(run("timerPhaseEndAt") - (Date.now() + 40000)) < 1000, true, "the new phase counts from now");
+ctx.skipTimerPhase();
+eq([run("timerPhase"), sk.workout.exercises[0].sets[0].reps], ["rest", 1], "skip a work interval -> it counts, now resting");
+ctx.skipTimerPhase();
+eq([run("timerPhase"), run("timerCurrentRep")], ["work", 2], "skip the rest -> next round");
+ctx.skipTimerPhase(); ctx.skipTimerPhase(); ctx.skipTimerPhase(); ctx.skipTimerPhase();
+eq([run("timerPhase"), sk.workout.exercises[0].sets[0].reps], ["done", 3], "skipping through the end finishes and logs every round");
+ctx.skipTimerPhase();
+eq(run("timerPhase"), "done", "skip does nothing once finished");
+
 // ---- v7: a v6 block (3 days, pushdowns) becomes the 5-session rotation, edits kept ----
 const v6 = JSON.parse(JSON.stringify(S));
 v6.slLayoutVersion = 6;

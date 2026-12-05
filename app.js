@@ -4247,6 +4247,7 @@ function renderHangDock() {
       <div><div class="rest-dock-label">${what} · ${label}</div><div class="rest-dock-clock">${formatMMSS(timerRemaining)}</div><div class="rest-dock-label">${progress}</div></div>
       <div class="rest-dock-actions">
         ${timerIntervalId ? `<button class="btn secondary" data-hang="pause">Pause</button>` : `<button class="btn secondary" data-hang="resume">Resume</button>`}
+        <button class="btn secondary" data-hang="skip">Skip</button>
         <button class="btn secondary" data-hang="stop">Stop</button>
       </div>
     </div>`;
@@ -4291,6 +4292,19 @@ function advanceTimerPhase() {
   }
   timerPhaseEndAt += timerRemaining * 1000;
   return true;
+}
+
+// Skip: ends the current phase now and moves to the next one, exactly as if it had run out —
+// same beep, and a skipped hang or work interval counts as done (logs the set or round). Works
+// paused too; the timer stays paused on the new phase.
+function skipTimerPhase() {
+  if (!timerPhase || timerPhase === "done") return;
+  if (!advanceTimerPhase()) { renderHangDock(); return; } // that was the last phase — finishTimer ran
+  // advanceTimerPhase adds the new phase onto the old end time; the old phase ended early, so
+  // the new one starts counting from now.
+  timerPhaseEndAt = Date.now() + timerRemaining * 1000;
+  if (currentTab === "climbing") render();
+  else renderHangDock();
 }
 
 // Catches up timerPhase/timerRemaining to the real elapsed wall-clock time, fast-forwarding
@@ -4409,8 +4423,8 @@ function renderClimbing() {
         ${isIdle || isDone
           ? `<button class="btn" data-action="startTimer" style="width:100%;">Start</button>`
           : timerIntervalId
-            ? `<button class="btn secondary" data-action="pauseTimer" style="flex:1;">Pause</button><button class="btn secondary" data-action="resetTimer" style="flex:1;">Reset</button>`
-            : `<button class="btn" data-action="startTimer" style="flex:1;">Resume</button><button class="btn secondary" data-action="resetTimer" style="flex:1;">Reset</button>`}
+            ? `<button class="btn secondary" data-action="pauseTimer" style="flex:1;">Pause</button><button class="btn secondary" data-action="skipTimerPhase" style="flex:1;">Skip</button><button class="btn secondary" data-action="resetTimer" style="flex:1;">Reset</button>`
+            : `<button class="btn" data-action="startTimer" style="flex:1;">Resume</button><button class="btn secondary" data-action="skipTimerPhase" style="flex:1;">Skip</button><button class="btn secondary" data-action="resetTimer" style="flex:1;">Reset</button>`}
       </div>
     </div>
     ${renderMaxHangTestCard(day)}
@@ -4458,6 +4472,7 @@ document.getElementById("hang-dock").addEventListener("click", e => {
   if (!btn) return;
   if (btn.dataset.hang === "pause") pauseTimer();
   else if (btn.dataset.hang === "resume") startTimer();
+  else if (btn.dataset.hang === "skip") skipTimerPhase();
   else resetTimer();
 });
 
@@ -4631,6 +4646,7 @@ document.getElementById("view-root").addEventListener("click", e => {
   }
   if (action === "startTimer") { startTimer(); return; }
   if (action === "pauseTimer") { pauseTimer(); return; }
+  if (action === "skipTimerPhase") { skipTimerPhase(); return; }
   if (action === "resetTimer") { resetTimer(); return; }
   if (action === "skipRestTimer") { skipRestTimer(); return; }
   if (action === "startWorkoutTimer") {
