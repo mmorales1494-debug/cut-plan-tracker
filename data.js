@@ -384,7 +384,7 @@ const BLOCK_DAYS = [
     warmup: ["2 min march in place and arm circles"],
     exercises: [
       { name: "Steady Cardio Circuit", kind: "circuit", rounds: 8, work: 180, rest: 15,
-        stations: ["Easy jump rope (or easy jumping jacks)", "Step-ups on the bench, alternating legs", "Shadowboxing", "Bodyweight squats, then march in place"],
+        stations: ["Easy jump rope (or easy jumping jacks)", "Step-ups on the bench, alternating legs", "Farmer or suitcase walks, light dumbbells (switch hands each lap)", "Bodyweight squats, then march in place"],
         cue: "About 25 minutes at a pace where you could still talk in short sentences — that easy pace builds the aerobic base the PFA needs. New station every 3 min, twice through." },
     ],
   },

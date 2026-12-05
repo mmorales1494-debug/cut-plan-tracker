@@ -220,6 +220,16 @@ eq(v7block[0].exercises.find(e => e.name === "Overhead Cable Triceps Extension")
 eq(v7block[0].exercises.find(e => e.name === "Bench Press").sets, 5, "v7: other edits kept");
 eq(v7block.every(r => r.active), true, "new cardio sessions match the block being on");
 
+// ---- v8: shadowboxing station -> farmer / suitcase walks, other stations untouched ----
+const v7s = JSON.parse(JSON.stringify(ctx.state));
+v7s.slLayoutVersion = 7;
+const circ = v7s.routines.find(r => r.blockKey === "c2").exercises[0];
+circ.stations = ["Easy jump rope (or easy jumping jacks)", "Step-ups on the bench, alternating legs", "Shadowboxing", "Bodyweight squats, then march in place"];
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v7s));
+const v8stations = ctx.loadState().routines.find(r => r.blockKey === "c2").exercises[0].stations;
+eq(v8stations[2], "Farmer or suitcase walks, light dumbbells (switch hands each lap)", "v8: carries replace shadowboxing");
+eq(v8stations.filter((_, i) => i !== 2), [circ.stations[0], circ.stations[1], circ.stations[3]], "v8: the other stations stay");
+
 // ---- every drawing the app points at exists ----
 const missing = [];
 const media = run("EXERCISE_MEDIA");

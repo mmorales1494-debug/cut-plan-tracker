@@ -197,6 +197,16 @@ function loadState() {
         }
         parsed.slLayoutVersion = 7;
       }
+      // Layout v8: the steady circuit's shadowboxing station becomes light farmer / suitcase walks.
+      if (parsed.slLayoutVersion < 8) {
+        parsed.routines.forEach(r => {
+          if (r.program !== BLOCK_PROGRAM) return;
+          r.exercises.forEach(e => {
+            if (e.kind === "circuit" && Array.isArray(e.stations)) e.stations = e.stations.map(st => st === "Shadowboxing" ? "Farmer or suitcase walks, light dumbbells (switch hands each lap)" : st);
+          });
+        });
+        parsed.slLayoutVersion = 8;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -293,7 +303,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 7,
+    slLayoutVersion: 8,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
