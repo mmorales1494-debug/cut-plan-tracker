@@ -33,21 +33,27 @@ A personal-use PWA for tracking nutrition, lifting, running, and climbing traini
 
 ## 6-week home block (current program)
 
-Three home-gym days for looks plus climbing prep, rotating **1 → 2 → 3** by session — a missed
-day just shifts the next one:
+Five home sessions for looks plus climbing prep, rotating by session — **Push → Intervals →
+Pull → Steady → Arms** — so the cardio lands between lifting days and a missed day just
+shifts the next one:
 
-| Day 1 · Push + Squat | Day 2 · Pull + Hinge + Core | Day 3 · Shoulders + Arms |
+| Push + Squat | Pull + Hinge + Core | Shoulders + Arms |
 |---|---|---|
 | Hangboard repeaters | Weighted pull-up 4×4–6 | Hangboard repeaters |
 | Bench 4×6–8 | Romanian deadlift 3×6–10 | Overhead press 3×6–8 |
 | Incline DB press 3×8–12 | (Seated cable leg curl — once the low pulley is in) | Chin-up 3×6–10 |
 | Squat 3×5 (maintenance) | One-arm DB row 3×8–12 | Close-grip bench 3×8–10 |
-| Lateral raise + rope pushdown | Single-arm cable pulldown 3×10–12 | EZ curl + skull crusher |
+| Lateral raise + overhead cable triceps extension | Single-arm cable pulldown 3×10–12 | EZ curl + skull crusher |
 | | Hanging leg raise + face pull | Lateral raise + reverse wrist curl |
 | | Hammer curl 3×10–12 | |
 
-A day flows top to bottom on the Today tab: a warm-up checklist, a finger warm-up (on days 1
-and 3, with guided hangs on the hangboard timer), the hangboard repeaters (the timer logs each
+Home cardio, no leaving the house: **Intervals** — 10 × (40 s hard jump rope or high knees /
+80 s easy), about 20 min; **Steady** — 8 × 3 min easy stations (jump rope or jacks, bench
+step-ups, shadowboxing, squats and marching), about 26 min. Both run on the timer, which beeps at
+every switch, names the next station, and counts rounds.
+
+A day flows top to bottom on the Today tab: a warm-up checklist, a finger warm-up (on Push
+and Arms days, with guided hangs on the hangboard timer), the hangboard repeaters (the timer logs each
 set as it finishes), then the lifts — ramp-up warm-up sets with plates per side, each exercise's
 own sets, rep range and rest, and supersets shown as pairs that rest after the pair. Each
 exercise has **How it looks** (a start/finish drawing, where one exists) and **Watch a demo**.

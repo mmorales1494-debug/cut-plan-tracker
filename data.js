@@ -278,6 +278,7 @@ const EXTRA_PLAN = {
   ],
   // The 6-week home block: each day's "if you have time" add-on.
   block1: [{ label: "Chest", options: ["Cable Fly (High to Low)"], reason: "A little more chest — single arm, high pulley sweeping down and across." }],
+  // (cardio days have no add-on: blockc1/blockc2 are deliberately absent)
   block2: [{ label: "Grip", options: ["Farmer Carry"], reason: "Grip and core for climbing — heaviest dumbbells you can hold the whole time." }],
   block3: [{ label: "Legs", options: ["Bulgarian Split Squat"], reason: "Single-leg strength and balance, without adding much leg size." }],
   // Any other lifting day (a freeform routine).
@@ -293,8 +294,9 @@ const EXTRA_PLAN = {
 
 // ---------- Home block: 6 weeks, aesthetics + climbing prep ----------
 
-// Three rotating home-gym days (1 -> 2 -> 3, by session like A/B), each with its own warm-up,
-// finger warm-up + hangboard on days 1 and 3, and per-exercise sets, rep range and rest. Weights
+// Five rotating sessions, by session like A/B: Push, Intervals, Pull, Steady, Arms — three
+// lifting days with home cardio between them (no leaving the house). Each has its own warm-up;
+// Push and Arms add a finger warm-up + hangboard; lifts have per-exercise sets, rep range and rest. Weights
 // go up by double progression: when every set reaches the top of the range, add weight next
 // time. Week 6 is a built-in deload (same weights, half the sets). StrongLifts and Accessory Day
 // stay saved, switched off, while it runs.
@@ -332,7 +334,7 @@ const BLOCK_HANGBOARD_NOTES = {
 // equipment an exercise depends on; hold keeps a lift at maintenance (no automatic jumps).
 const BLOCK_DAYS = [
   {
-    key: "1", name: "Day 1 · Push + Squat", short: "Day 1",
+    key: "1", name: "Push + Squat", short: "Push",
     warmup: ["2 min jumping jacks or jog in place", "Arm circles and cross-body arm swings ×10 each", "Push-ups ×10", "Bodyweight squats ×10", "Scap pull-ups ×8 — hang, pull your shoulder blades down"],
     exercises: [
       { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },
@@ -342,12 +344,22 @@ const BLOCK_DAYS = [
       { name: "Squat", kind: "barbell", sets: 3, reps: [5, 5], rest: 180, start: 205, increment: 5, warmup: "ramp", hold: true },
       { name: "Lateral Raise", kind: "dumbbell", sets: 3, reps: [12, 20], rest: 90, start: 15, increment: 5, superset: "A",
         cue: "Slight lean forward, lead with the elbows, stop at shoulder height." },
-      { name: "Tricep Pushdown", kind: "cable", sets: 3, reps: [10, 15], rest: 90, start: null, increment: 5, superset: "A",
-        cue: "Two-handle rope from the top pulley; elbows pinned to your sides, spread the rope at the bottom." },
+      // Overhead rather than pushdowns: one study (Maeo et al. 2023) found ~40% more triceps
+      // growth, mostly the long head, from training it in the stretched, arms-overhead position.
+      { name: "Overhead Cable Triceps Extension", kind: "cable", sets: 3, reps: [10, 15], rest: 90, start: null, increment: 5, superset: "A",
+        cue: "Two-handle rope from the top pulley; face away, staggered stance, elbows by your ears. Let your hands sink deep behind your head, then straighten your arms — the deep stretch is the point." },
     ],
   },
   {
-    key: "2", name: "Day 2 · Pull + Hinge + Core", short: "Day 2",
+    key: "c1", name: "Cardio · Intervals", short: "Intervals", cardio: true,
+    warmup: ["3 min easy: march in place, arm circles, easy jumping jacks", "Bodyweight squats ×10 and leg swings ×10 each side"],
+    exercises: [
+      { name: "Jump Rope Intervals", kind: "intervals", rounds: 10, work: 40, rest: 80, workLabel: "Hard", restLabel: "Easy",
+        cue: "40 s hard — fast jump rope, or high knees / fast jumping jacks without a rope — then 80 s easy marching in place. Hard is about 8 out of 10: breathing heavy, but you could do another round. Walk it off for 2–3 min after." },
+    ],
+  },
+  {
+    key: "2", name: "Pull + Hinge + Core", short: "Pull",
     warmup: ["2 min jumping jacks or jog in place", "Arm swings ×10", "Scap pull-ups ×8", "Bodyweight good mornings ×10, hands on your head", "Dead hang 2 × 15 s"],
     exercises: [
       { name: "Weighted Pull-Up", kind: "weighted", sets: 4, reps: [4, 6], rest: 180, start: 10, increment: 2.5, warmup: "bodyweight",
@@ -368,7 +380,16 @@ const BLOCK_DAYS = [
     ],
   },
   {
-    key: "3", name: "Day 3 · Shoulders + Arms", short: "Day 3",
+    key: "c2", name: "Cardio · Steady", short: "Steady", cardio: true,
+    warmup: ["2 min march in place and arm circles"],
+    exercises: [
+      { name: "Steady Cardio Circuit", kind: "circuit", rounds: 8, work: 180, rest: 15,
+        stations: ["Easy jump rope (or easy jumping jacks)", "Step-ups on the bench, alternating legs", "Shadowboxing", "Bodyweight squats, then march in place"],
+        cue: "About 25 minutes at a pace where you could still talk in short sentences — that easy pace builds the aerobic base the PFA needs. New station every 3 min, twice through." },
+    ],
+  },
+  {
+    key: "3", name: "Shoulders + Arms", short: "Arms",
     warmup: ["2 min jumping jacks or jog in place", "Arm circles ×10 each way", "Scap pull-ups ×8", "Push-ups ×10", "Wrist circles and a gentle forearm stretch"],
     exercises: [
       { name: "Hangboard Repeaters", kind: "hangboard", sets: 4 },

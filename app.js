@@ -71,6 +71,7 @@ function blockRoutine(dayDef) {
     short: dayDef.short,
     program: BLOCK_PROGRAM,
     blockKey: dayDef.key,
+    cardio: !!dayDef.cardio,
     active: true,
     warmup: dayDef.warmup.slice(),
     exercises: JSON.parse(JSON.stringify(dayDef.exercises)).map(e => ({ ...e, barbell: e.kind === "barbell" })),
@@ -175,6 +176,27 @@ function loadState() {
         }
         parsed.slLayoutVersion = 6;
       }
+      // Layout v7: overhead triceps extensions instead of pushdowns, two home cardio sessions in
+      // the rotation (Push, Intervals, Pull, Steady, Arms), and the days named for what they are.
+      if (parsed.slLayoutVersion < 7) {
+        const existing = parsed.routines.filter(r => r.program === BLOCK_PROGRAM);
+        if (existing.length) {
+          const active = existing.some(r => r.active);
+          const ordered = BLOCK_DAYS.map(def => {
+            const r = existing.find(x => x.blockKey === def.key) || Object.assign(blockRoutine(def), { active });
+            r.name = def.name;
+            r.short = def.short;
+            r.cardio = !!def.cardio;
+            const i = r.exercises.findIndex(e => e.name === "Tricep Pushdown" && e.superset);
+            const overhead = def.exercises.find(e => e.name === "Overhead Cable Triceps Extension");
+            if (i !== -1 && overhead) r.exercises[i] = { ...JSON.parse(JSON.stringify(overhead)), barbell: false };
+            return r;
+          });
+          // The rotation follows the routines' order, so the block goes back in plan order.
+          parsed.routines = parsed.routines.filter(r => r.program !== BLOCK_PROGRAM).concat(ordered);
+        }
+        parsed.slLayoutVersion = 7;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -271,7 +293,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 6,
+    slLayoutVersion: 7,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
@@ -1522,6 +1544,10 @@ function activateProgram(kind) {
   state.nextRoutineIndex = 0;
 }
 
+function isCardioKind(kind) {
+  return kind === "intervals" || kind === "circuit";
+}
+
 function blockConfig(routine, exName) {
   if (!isBlock(routine)) return null;
   return routine.exercises.find(e => e.name === exName && e.kind) || null;
@@ -1610,6 +1636,9 @@ function blockSessions(name, beforeKey) {
 function blockPrescription(cfg, dateKey) {
   const week = blockWeek(dateKey);
   const deload = week === BLOCK_DELOAD_WEEK;
+  if (isCardioKind(cfg.kind)) {
+    return { kind: cfg.kind, week, deload, sets: 1, weightKg: "", targets: [cfg.rounds], status: "cardio" };
+  }
   if (cfg.kind === "hangboard") {
     const sets = deload ? 2 : cfg.sets;
     return { kind: "hangboard", week, deload, sets, weightKg: "", targets: Array(sets).fill(BLOCK_REPEATERS.reps), status: "hangboard" };
@@ -1691,6 +1720,7 @@ function blockResyncSets(day, dateKey) {
 // Supersets: after a set of one exercise in the pair, go straight to the other — the rest comes
 // once every exercise in the group has done that round.
 function blockRestAfter(day, exIdx, cfg) {
+  if (isCardioKind(cfg.kind)) return 0;
   if (cfg.kind === "hangboard") return BLOCK_REPEATERS.restBetweenSets;
   if (!cfg.superset) return cfg.rest || ACCESSORY_REST_SECONDS;
   const routine = routineForDay(day);
@@ -1704,6 +1734,8 @@ function blockRestAfter(day, exIdx, cfg) {
 
 function blockSchemeLabel(cfg, p) {
   if (cfg.kind === "hangboard") return `${p.sets} sets · 7:3`;
+  if (cfg.kind === "intervals") return `${cfg.rounds} × ${cfg.work} s / ${cfg.rest} s`;
+  if (cfg.kind === "circuit") return `${cfg.rounds} × ${Math.round(cfg.work / 60)} min`;
   const range = cfg.reps[0] === cfg.reps[1] ? `${cfg.reps[0]}` : `${cfg.reps[0]}–${cfg.reps[1]}`;
   return `${p.sets}×${range}${cfg.perSide ? "/side" : ""}`;
 }
@@ -2056,6 +2088,7 @@ function extraSuggestions(day, dateKey) {
 }
 
 function renderExtraPanel(day) {
+  if (!extraPlanFor(day).length) return ""; // cardio days: nothing to add
   if (!extraPanelOpen) {
     return `<button class="btn secondary extra-toggle" data-action="toggleExtraPanel" style="width:100%; margin-top:8px;">⏱ Have extra time? Finish the session</button>`;
   }
@@ -2116,7 +2149,9 @@ function renderBlockHeader(routine) {
     <div class="block-header">
       <div class="block-week">${week <= BLOCK_WEEKS ? `Week ${week} of ${BLOCK_WEEKS}` : "Block complete"}</div>
       <div class="block-day">${routine.name}</div>
-      <div class="meal-item-macro">${BLOCK_EFFORT[week] || "The 6 weeks are done — retest on the InBody under the same conditions and pick what's next. Until then, keep progressing."}${deloadExtra}</div>
+      <div class="meal-item-macro">${routine.cardio
+        ? "Home cardio — keeps your engine (and your PFA) in shape without leaving the house. Doesn't touch your lifting weights."
+        : BLOCK_EFFORT[week] || "The 6 weeks are done — retest on the InBody under the same conditions and pick what's next. Until then, keep progressing."}${routine.cardio ? "" : deloadExtra}</div>
     </div>
   `;
 }
@@ -2131,7 +2166,7 @@ function renderBlockWarmup(day, routine) {
   const all = items.length && items.every((_, i) => done[i]);
   return `
     <div class="flow-section ${all ? "done" : ""}">
-      <div class="flow-title">Warm-up <span class="flow-sub">${all ? "done ✓" : "about 4 min"}</span></div>
+      <div class="flow-title">Warm-up <span class="flow-sub">${all ? "done ✓" : `about ${items.length > 2 ? 4 : 2} min`}</span></div>
       ${items.map((t, i) => `
         <label class="check-row flow-check ${done[i] ? "done" : ""}">
           <input type="checkbox" data-action="toggleBlockWarmup" data-idx="${i}" ${done[i] ? "checked" : ""}>
@@ -2197,6 +2232,33 @@ function renderHangboardBlock(ex, exIdx, cfg, day) {
   `;
 }
 
+function renderCardioBlock(ex, exIdx, cfg, day) {
+  const row = ex.sets[0] || { reps: "", target: cfg.rounds };
+  const done = Number(row.reps) || 0;
+  const remaining = Math.max(0, cfg.rounds - done);
+  const running = timerContext && timerContext.kind === "cardio" && timerContext.dateKey === viewDate && timerPhase && timerPhase !== "done";
+  const minutes = Math.round((cfg.rounds * cfg.work + (cfg.rounds - 1) * cfg.rest) / 60);
+  return `
+    <div class="exercise-block">
+      <div class="row">
+        <h3 style="margin:0;">${ex.name} <span class="recurring-tag">${blockSchemeLabel(cfg)}</span></h3>
+        <span class="meal-item-macro">${done}/${cfg.rounds}</span>
+      </div>
+      ${renderMediaRow(ex.name, cfg.kind === "intervals" ? "jump rope interval workout beginner" : "low impact cardio circuit at home")}
+      <div class="meal-item-macro acc-cue">${cfg.cue}</div>
+      ${cfg.stations ? `<ol class="cardio-stations">${cfg.stations.map(st => `<li>${st}</li>`).join("")}</ol>` : ""}
+      <div class="meal-item-macro" style="margin:6px 0 8px;">About ${minutes} min on the timer — it beeps at every switch and counts rounds as you go.</div>
+      ${remaining > 0
+        ? `<button class="btn ${running ? "secondary" : ""}" data-action="startCardio" data-ex="${exIdx}" style="width:100%; margin-bottom:8px;" ${running ? "disabled" : ""}>${running ? "Running — controls in the bar below" : `▶ Start${done ? ` the last ${remaining} round${remaining === 1 ? "" : "s"}` : ""} (${remaining} × ${cfg.kind === "circuit" ? `${Math.round(cfg.work / 60)} min` : `${cfg.work} s`})`}</button>`
+        : `<div class="meal-item-macro" style="margin-bottom:8px; color:var(--accent);">Done ✓</div>`}
+      <div class="set-row-flex">
+        <div class="hang-set-label">${done ? `${done} of ${cfg.rounds} rounds` : `${cfg.rounds} rounds`}</div>
+        <button class="btn ${done >= cfg.rounds ? "" : "secondary"}" data-action="blockLogSet" data-ex="${exIdx}" data-set="0" style="min-width:66px; padding:8px 10px;">✓ all</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
   const p = blockPrescription(cfg, viewDate);
   const done = loggedSets(ex).length;
@@ -2257,8 +2319,8 @@ function renderStrongLiftsRoutinePicker(day, routine) {
   if (choices.length < 2) return "";
   const label = r => isAccessoryDay(r) ? "Accessory" : isBlock(r) ? (r.short || r.name) : r.name.replace("StrongLifts ", "Workout ");
   return `
-    <div class="row" style="gap:6px; margin-bottom:10px;">
-      ${choices.map(r => `<button class="btn ${r.id === routine.id ? "" : "secondary"}" data-action="slPickRoutine" data-routine="${r.id}" style="flex:1; padding:8px;">${label(r)}</button>`).join("")}
+    <div class="routine-picker ${choices.length > 3 ? "compact" : ""}">
+      ${choices.map(r => `<button class="btn ${r.id === routine.id ? "" : "secondary"}" data-action="slPickRoutine" data-routine="${r.id}">${label(r)}</button>`).join("")}
     </div>
   `;
 }
@@ -2276,7 +2338,11 @@ function renderWorkoutBody(day) {
       : routine.name ? `<div class="meal-item-macro" style="margin-bottom:10px;">Routine: <strong>${routine.name}</strong></div>` : "";
     return renderWorkoutTimerControl(day) + routineHeader + groupSupersets(routine, w.exercises, w.exercises.map((ex, exIdx) => {
       const bCfg = ex.quickAdd || ex.extra ? null : blockConfig(routine, ex.name);
-      if (bCfg) return bCfg.kind === "hangboard" ? renderHangboardBlock(ex, exIdx, bCfg, day) : renderBlockExerciseBlock(ex, exIdx, bCfg, day);
+      if (bCfg) {
+        if (bCfg.kind === "hangboard") return renderHangboardBlock(ex, exIdx, bCfg, day);
+        if (isCardioKind(bCfg.kind)) return renderCardioBlock(ex, exIdx, bCfg, day);
+        return renderBlockExerciseBlock(ex, exIdx, bCfg, day);
+      }
       const slCfg = ex.quickAdd ? null : strongLiftsConfig(routine, ex.name);
       if (slCfg) return renderStrongLiftsExerciseBlock(ex, exIdx, slCfg, w);
       const accCfg = accessoryConfigFor(routine, ex);
@@ -2528,7 +2594,7 @@ function renderBlockProgramCard() {
         ${started ? `<strong>${week <= BLOCK_WEEKS ? `Week ${week} of ${BLOCK_WEEKS}` : "Block complete"}</strong> — started ${niceDate(started)}.` : "<strong>Not started yet</strong> — week 1 begins with your first logged session."}
         Next session: <strong>${next ? next.name : "—"}</strong>
       </div>
-      <div class="meal-item-macro" style="margin-bottom:10px;">Three days that rotate 1 → 2 → 3 by session, so a missed day just shifts the next one. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. Days 1 and 3 open with a finger warm-up and hangboard.</div>
+      <div class="meal-item-macro" style="margin-bottom:10px;">Five sessions that rotate by session — Push → Intervals → Pull → Steady → Arms — so a missed day just shifts the next one, and the cardio lands between lifting days. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. Push and Arms open with a finger warm-up and hangboard.</div>
       ${dw
         ? `<div class="meal-item-macro" style="margin-bottom:6px;"><strong>Deload week</strong> through ${niceDate(dw.end)} — weights at ${Math.round(DELOAD_WEEK_FACTOR * 100)}%, not counted toward progression.</div>
            <button class="btn secondary" data-action="endDeloadWeek" style="width:100%; margin-bottom:8px;">End the deload week early</button>`
@@ -2599,8 +2665,10 @@ function renderRoutineManager() {
             </div>
           ` : ex.kind ? `
             <div style="display:flex; gap:6px; align-items:flex-end; margin-top:4px;">
-              <div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">Sets</label><input type="number" inputmode="numeric" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="sets" value="${ex.sets}" style="padding:6px;"></div>
-              ${ex.kind === "hangboard" ? "" : `
+              ${isCardioKind(ex.kind)
+                ? `<div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">Rounds</label><input type="number" inputmode="numeric" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="rounds" value="${ex.rounds}" style="padding:6px;"></div>`
+                : `<div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">Sets</label><input type="number" inputmode="numeric" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="sets" value="${ex.sets}" style="padding:6px;"></div>`}
+              ${ex.kind === "hangboard" || isCardioKind(ex.kind) ? "" : `
               <div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">Reps from</label><input type="number" inputmode="numeric" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="repMin" value="${ex.reps[0]}" style="padding:6px;"></div>
               <div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">to</label><input type="number" inputmode="numeric" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="repMax" value="${ex.reps[1]}" style="padding:6px;"></div>
               <div class="field" style="margin:0; flex:1;"><label style="font-size:10px;">Rest (s)</label><input type="number" inputmode="numeric" step="15" data-action="setBlockExerciseField" data-routine="${routine.id}" data-idx="${idx}" data-field="rest" value="${ex.rest || ""}" style="padding:6px;"></div>`}
@@ -4102,9 +4170,29 @@ function finishTimer() {
     const d = state.days[timerContext.dateKey];
     if (d) blockDayProgress(d).fingerDone[timerContext.stepIdx] = true;
   }
+  // A cardio session's length feeds the day's calorie estimate when the workout timer wasn't used.
+  if (timerContext && timerContext.kind === "cardio") {
+    const d = state.days[timerContext.dateKey];
+    if (d && d.workout.durationMinutes == null && !d.workout.startedAt) {
+      d.workout.durationMinutes = Math.round((timerConfig.reps * timerConfig.work + (timerConfig.reps - 1) * timerConfig.rest) / 60);
+    }
+  }
   timerContext = null;
   saveState();
   if (currentTab === "climbing" || currentTab === "today") render();
+}
+
+// Cardio from a workout: every finished work interval counts a round on that day's row.
+function timerWorkDone() {
+  if (!timerContext || timerContext.kind !== "cardio") return;
+  const d = state.days[timerContext.dateKey];
+  const ex = d && d.workout.exercises[timerContext.exIdx];
+  if (!ex || !ex.sets[0]) return;
+  const row = ex.sets[0];
+  row.reps = Math.min(Number(row.target) || Infinity, (Number(row.reps) || 0) + 1);
+  d.workout.routinePinned = true;
+  saveState();
+  if (currentTab === "today") render();
 }
 
 // A workout's repeaters: each finished set ticks the next open row on that day's hangboard
@@ -4138,9 +4226,19 @@ function renderHangDock() {
   if (!dock) return;
   const active = timerPhase && timerPhase !== "done" && currentTab !== "climbing";
   if (!active) { dock.hidden = true; dock.innerHTML = ""; return; }
-  const label = timerPhase === "prep" ? "Get ready" : timerPhase === "work" ? "Hang" : timerPhase === "restBetweenSets" ? "Rest between sets" : "Rest";
-  const what = timerContext && timerContext.kind === "fingerStep" ? "Finger warm-up" : "Hangboard";
-  const progress = timerConfig.sets > 1
+  const cardio = timerContext && timerContext.kind === "cardio";
+  const station = cardio && timerContext.stations ? timerContext.stations[(timerContext.offset + timerCurrentRep - 1) % timerContext.stations.length] : null;
+  const label = timerPhase === "prep" ? "Get ready"
+    : timerPhase === "work" ? (cardio ? (station || timerContext.workLabel || "Go") : "Hang")
+    : timerPhase === "restBetweenSets" ? "Rest between sets"
+    : cardio ? (timerContext.stations
+        ? `Switch → ${timerContext.stations[(timerContext.offset + timerCurrentRep) % timerContext.stations.length]}`
+        : (timerContext.restLabel || "Easy"))
+    : "Rest";
+  const what = cardio ? "Cardio" : timerContext && timerContext.kind === "fingerStep" ? "Finger warm-up" : "Hangboard";
+  const progress = cardio
+    ? `Round ${timerContext.offset + timerCurrentRep}/${timerContext.offset + timerConfig.reps}`
+    : timerConfig.sets > 1
     ? `Set ${timerCurrentSet}/${timerConfig.sets} · hang ${timerCurrentRep}/${timerConfig.reps}`
     : `Hang ${timerCurrentRep}/${timerConfig.reps}`;
   dock.className = timerPhase === "work" ? "hang-work" : "";
@@ -4164,6 +4262,7 @@ function advanceTimerPhase() {
     timerPrepReturn = null;
     hangBeep(880, 150);
   } else if (timerPhase === "work") {
+    timerWorkDone();
     if (timerCurrentRep < timerConfig.reps) {
       timerPhase = "rest";
       timerRemaining = timerConfig.rest;
@@ -4707,7 +4806,7 @@ document.getElementById("view-root").addEventListener("click", e => {
     if (!cfg) return;
     const set = ex.sets[Number(el.dataset.set)];
     const wasDone = Number(set.reps) > 0;
-    set.reps = wasDone ? "" : (Number(set.target) || (cfg.kind === "hangboard" ? BLOCK_REPEATERS.reps : cfg.reps[1]));
+    set.reps = wasDone ? "" : (Number(set.target) || (cfg.kind === "hangboard" ? BLOCK_REPEATERS.reps : isCardioKind(cfg.kind) ? cfg.rounds : cfg.reps[1]));
     day.workout.routinePinned = true;
     saveState();
     if (!wasDone) startRestTimer(blockRestAfter(day, exIdx, cfg));
@@ -4719,6 +4818,19 @@ document.getElementById("view-root").addEventListener("click", e => {
     if (!step || !step.hang) return;
     day.workout.routinePinned = true;
     startHangTimer({ sets: 1, reps: step.hang.reps, work: step.hang.work, rest: step.hang.rest }, { kind: "fingerStep", dateKey: viewDate, stepIdx: idx });
+    return;
+  }
+  if (action === "startCardio") {
+    const exIdx = Number(el.dataset.ex);
+    const ex = day.workout.exercises[exIdx];
+    const cfg = blockConfig(routineForDay(day), ex.name);
+    if (!cfg || !ex.sets[0]) return;
+    const done = Number(ex.sets[0].reps) || 0;
+    const remaining = cfg.rounds - done;
+    if (remaining <= 0) return;
+    day.workout.routinePinned = true;
+    startHangTimer({ sets: 1, reps: remaining, work: cfg.work, rest: cfg.rest },
+      { kind: "cardio", dateKey: viewDate, exIdx, offset: done, stations: cfg.stations || null, workLabel: cfg.workLabel, restLabel: cfg.restLabel });
     return;
   }
   if (action === "startRepeaters") {
@@ -5172,6 +5284,7 @@ document.getElementById("view-root").addEventListener("input", e => {
     const value = Math.max(1, Math.floor(Number(el.value) || 0));
     const field = el.dataset.field;
     if (field === "sets") ex.sets = value;
+    else if (field === "rounds") ex.rounds = value;
     else if (field === "rest") ex.rest = value;
     else if (field === "repMin") ex.reps = [value, Math.max(value, ex.reps[1])];
     else if (field === "repMax") ex.reps = [Math.min(ex.reps[0], value), value];

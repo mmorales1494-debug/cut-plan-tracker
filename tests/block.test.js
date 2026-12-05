@@ -27,7 +27,7 @@ ctx.localStorage.setItem("cutPlanState", JSON.stringify({
 ctx.state = ctx.loadState();
 const S = ctx.state;
 const blocks = S.routines.filter(r => r.program === "homeblock");
-eq(blocks.map(r => r.name), ["Day 1 · Push + Squat", "Day 2 · Pull + Hinge + Core", "Day 3 · Shoulders + Arms"], "three block days created");
+eq(blocks.map(r => r.name), ["Push + Squat", "Cardio · Intervals", "Pull + Hinge + Core", "Cardio · Steady", "Shoulders + Arms"], "five block sessions created, in rotation order");
 eq(blocks.every(r => r.active), true, "block switched on");
 eq(S.routines.filter(r => r.program === "stronglifts").map(r => [r.name, r.active, r.exercises.length]),
    [["StrongLifts A", false, a.exercises.length], ["StrongLifts B", false, b.exercises.length]], "StrongLifts kept intact, switched off");
@@ -36,11 +36,11 @@ eq(S.days["2026-10-27"].workout.exercises, oldDays["2026-10-27"].workout.exercis
 eq(S.days["2026-10-27"].workout.routineId, a.id, "and still filed under StrongLifts A");
 eq(S.block.createdAt, today, "block start recorded");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(S));
-eq(ctx.loadState().routines.filter(r => r.program === "homeblock").length, 3, "not created twice");
-const [D1, D2, D3] = blocks;
+eq(ctx.loadState().routines.filter(r => r.program === "homeblock").length, 5, "not created twice");
+const [D1, C1, D2, C2, D3] = blocks;
 
 // ---- rotation 1 -> 2 -> 3 by logged session ----
-eq(ctx.routinePool().map(r => r.short), ["Day 1", "Day 2", "Day 3"], "rotation pool is the block");
+eq(ctx.routinePool().map(r => r.short), ["Push", "Intervals", "Pull", "Steady", "Arms"], "rotation pool is the block");
 const k = n => ctx.addDays(today, n);
 function layOut(key, routine) {
   S.days[key] = { workout: { type: "resistance", exercises: [], routineId: null, core: [], run: {}, boulder: {} } };
@@ -66,7 +66,8 @@ const sets = name => d1.workout.exercises.find(e => e.name === name).sets;
 eq(sets("Bench Press").map(st => [show(st.weight), st.target]), [[150, 8], [150, 8], [150, 8], [150, 8]], "bench starts 4 × 150, aiming for 8 (not 170 from StrongLifts)");
 eq(show(sets("Squat")[0].weight), 205, "squat starts at 205");
 eq(show(sets("Incline Dumbbell Press")[0].weight), 50, "incline dumbbells 50");
-eq(sets("Tricep Pushdown")[0].weight, "", "cable weights are found in week 1");
+eq(sets("Overhead Cable Triceps Extension")[0].weight, "", "cable weights are found in week 1");
+eq(d1.workout.exercises.some(e => e.name === "Tricep Pushdown"), false, "overhead extensions replaced pushdowns");
 eq(sets("Hangboard Repeaters").map(st => st.target), [6, 6, 6, 6], "4 repeater sets of 6 hangs");
 eq(d1.workout.block, { warmupDone: [], fingerDone: [] }, "warm-up checklists start empty");
 
@@ -101,18 +102,18 @@ delete S.days[k(1)];
 
 // ---- supersets rest after the pair ----
 const lat = d1.workout.exercises.findIndex(e => e.name === "Lateral Raise");
-const push = d1.workout.exercises.findIndex(e => e.name === "Tricep Pushdown");
+const push = d1.workout.exercises.findIndex(e => e.name === "Overhead Cable Triceps Extension");
 d1.workout.exercises[lat].sets.forEach(st => { st.reps = ""; });
 d1.workout.exercises[push].sets.forEach(st => { st.reps = ""; });
 const latCfg = D1.exercises.find(e => e.name === "Lateral Raise");
 d1.workout.exercises[lat].sets[0].reps = 15;
 eq(ctx.blockRestAfter(d1, lat, latCfg), 0, "after the lateral raise: straight to pushdowns");
 d1.workout.exercises[push].sets[0].reps = 12;
-eq(ctx.blockRestAfter(d1, push, D1.exercises.find(e => e.name === "Tricep Pushdown")), 90, "after the pair: 90 s");
+eq(ctx.blockRestAfter(d1, push, D1.exercises.find(e => e.name === "Overhead Cable Triceps Extension")), 90, "after the pair: 90 s");
 eq(ctx.blockRestAfter(d1, d1.workout.exercises.findIndex(e => e.name === "Bench Press"), bench), 180, "bench rests 3 min");
 const html = ctx.groupSupersets(D1, d1.workout.exercises, d1.workout.exercises.map(e => `<x>${e.name}</x>`));
 eq((html.match(/class="superset"/g) || []).length, 1, "one superset box on Day 1");
-eq(/<div class="superset">[^]*Lateral Raise[^]*Tricep Pushdown[^]*<\/div>/.test(html), true, "it holds the pair");
+eq(/<div class="superset">[^]*Lateral Raise[^]*Overhead Cable Triceps Extension[^]*<\/div>/.test(html), true, "it holds the pair");
 
 // ---- weeks and the built-in deload ----
 eq(ctx.blockStartKey(), today, "week 1 starts at the first logged block session");
@@ -157,7 +158,48 @@ eq(ctx.routinePool().map(r => r.name), ["StrongLifts A", "StrongLifts B"], "back
 eq(S.routines.find(r => r.accessoryDay).active, true, "Accessory Day back too");
 eq(ctx.blockIsActive(), false, "block off");
 ctx.activateProgram("block");
-eq(ctx.routinePool().map(r => r.short), ["Day 1", "Day 2", "Day 3"], "and back to the block");
+eq(ctx.routinePool().map(r => r.short), ["Push", "Intervals", "Pull", "Steady", "Arms"], "and back to the block");
+
+// ---- cardio sessions: one row of rounds, counted by the timer ----
+S.days = {};
+run(`currentTab = "settings"`);
+const cd = layOut(today, C1);
+eq(cd.workout.exercises.map(e => [e.name, e.sets.length, e.sets[0].target]), [["Jump Rope Intervals", 1, 10]], "intervals: one row, 10 rounds");
+run(`timerConfig = { sets: 1, reps: 10, work: 40, rest: 80, restBetweenSets: 0 }; timerContext = { kind: "cardio", dateKey: "${today}", exIdx: 0, offset: 0 };`);
+ctx.timerWorkDone(); ctx.timerWorkDone(); ctx.timerWorkDone();
+eq(cd.workout.exercises[0].sets[0].reps, 3, "three finished work intervals = 3 rounds");
+run(`timerIntervalId = null;`); ctx.finishTimer();
+eq(cd.workout.durationMinutes, Math.round((10 * 40 + 9 * 80) / 60), "session length recorded for calories");
+eq(ctx.blockRestAfter(cd, 0, C1.exercises[0]), 0, "no rest timer after cardio");
+eq(ctx.extraPlanFor(cd), [], "no add-on panel on cardio days");
+const steady = layOut(k(1), C2);
+eq(steady.workout.exercises[0].sets[0].target, 8, "steady circuit: 8 × 3 min");
+// the rotation runs through cardio: after Push comes Intervals, then Pull
+S.days = {};
+S.nextRoutineIndex = 0;
+const p1 = layOut(k(0), D1); logAll(k(0));
+eq(layOut(k(1)).workout.routineId, C1.id, "after Push: Intervals");
+logAll(k(1));
+eq(layOut(k(2)).workout.routineId, D2.id, "after Intervals: Pull");
+
+// ---- v7: a v6 block (3 days, pushdowns) becomes the 5-session rotation, edits kept ----
+const v6 = JSON.parse(JSON.stringify(S));
+v6.slLayoutVersion = 6;
+v6.routines = v6.routines.filter(r => r.program !== "homeblock" || ["1", "2", "3"].includes(r.blockKey));
+const v6d1 = v6.routines.find(r => r.blockKey === "1");
+v6d1.name = "Day 1 · Push + Squat";
+v6d1.exercises = v6d1.exercises.map(e => e.name === "Overhead Cable Triceps Extension"
+  ? { name: "Tricep Pushdown", kind: "cable", sets: 3, reps: [10, 15], rest: 90, start: null, increment: 5, superset: "A", barbell: false } : e);
+v6d1.exercises.find(e => e.name === "Bench Press").sets = 5; // an edit that should survive
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v6));
+const v7 = ctx.loadState();
+const v7block = v7.routines.filter(r => r.program === "homeblock");
+eq(v7block.map(r => r.short), ["Push", "Intervals", "Pull", "Steady", "Arms"], "v7: five sessions, plan order");
+eq(v7block[0].id, v6d1.id, "the existing Push day kept (same id, so its history still points at it)");
+eq(v7block[0].exercises.some(e => e.name === "Tricep Pushdown"), false, "v7: pushdowns swapped out");
+eq(v7block[0].exercises.find(e => e.name === "Overhead Cable Triceps Extension").superset, "A", "overhead extension keeps the superset");
+eq(v7block[0].exercises.find(e => e.name === "Bench Press").sets, 5, "v7: other edits kept");
+eq(v7block.every(r => r.active), true, "new cardio sessions match the block being on");
 
 // ---- every drawing the app points at exists ----
 const missing = [];
