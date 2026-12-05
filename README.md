@@ -39,10 +39,10 @@ shifts the next one:
 
 | Push + Squat | Pull + Hinge + Core | Shoulders + Arms |
 |---|---|---|
-| Bench 4×6–8 | Weighted pull-up 3×6–10 | Overhead press 3×6–8 |
-| | Romanian deadlift 3×6–10 | |
+| Squat 3×5 (maintenance, first — fresh shoulders under the bar) | Weighted pull-up 3×6–10 | Overhead press 3×6–8 |
+| Bench 4×6–8 | Romanian deadlift 3×6–10 | |
 | Incline DB press 3×8–12 | (Seated cable leg curl — once the low pulley is in) | Chin-up 3×6–10 |
-| Squat 3×5 (maintenance) | One-arm DB row 3×8–12 | Close-grip bench 3×8–10 |
+| | One-arm DB row 3×8–12 | Close-grip bench 3×8–10 |
 | Lateral raise + overhead cable triceps extension | Single-arm cable pulldown 3×10–12 | EZ curl + skull crusher |
 | | Hanging leg raise + face pull | Lateral raise + incline dumbbell curl |
 | | Hammer curl 3×10–12 | |

@@ -268,6 +268,22 @@ ctx.localStorage.setItem("cutPlanState", JSON.stringify(v9s));
 p10 = ctx.loadState().routines.find(r => r.blockKey === "2").exercises.find(e => e.name === "Weighted Pull-Up");
 eq([p10.sets, p10.reps], [5, [3, 5]], "v10: a pull-up scheme you changed yourself stays");
 
+// ---- v11: squats lead the Push day; a day already under way keeps its order ----
+const v10s = JSON.parse(JSON.stringify(ctx.state));
+v10s.slLayoutVersion = 10;
+const v10push = v10s.routines.find(r => r.blockKey === "1");
+const sq = v10push.exercises.findIndex(e => e.name === "Squat");
+v10push.exercises.splice(2, 0, ...v10push.exercises.splice(sq, 1)); // the old order: bench, incline, squat
+v10push.exercises[0].start = 155; // an edit elsewhere survives
+const started = "2026-12-05";
+v10s.days[started] = { workout: { type: "resistance", routineId: v10push.id, exercises: v10push.exercises.map((e, i) => ({ name: e.name, sets: i === 0 ? [{ weight: lb(150), reps: 8 }] : [] })) } };
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v10s));
+const v11 = ctx.loadState();
+eq(v11.routines.find(r => r.blockKey === "1").exercises.map(e => e.name).slice(0, 3), ["Squat", "Bench Press", "Incline Dumbbell Press"], "v11: squat, then bench, then incline");
+eq(v11.routines.find(r => r.blockKey === "1").exercises[1].start, 155, "v11: other edits kept");
+eq(v11.days[started].workout.exercises.map(e => e.name).slice(0, 3), ["Bench Press", "Incline Dumbbell Press", "Squat"], "v11: a day already started isn't reordered");
+eq(run("BLOCK_DAYS")[0].exercises[0].name, "Squat", "fresh blocks start with squat too");
+
 // ---- every drawing the app points at exists ----
 const missing = [];
 const media = run("EXERCISE_MEDIA");

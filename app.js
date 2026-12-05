@@ -233,6 +233,16 @@ function loadState() {
         });
         parsed.slLayoutVersion = 10;
       }
+      // Layout v11: squats lead the Push day, before bench — getting under the bar after pressing
+      // hurt the shoulders. A day already started keeps its order; the next one is laid out fresh.
+      if (parsed.slLayoutVersion < 11) {
+        parsed.routines.forEach(r => {
+          if (r.program !== BLOCK_PROGRAM || r.blockKey !== "1") return;
+          const i = r.exercises.findIndex(e => e.name === "Squat");
+          if (i > 0) r.exercises.unshift(...r.exercises.splice(i, 1));
+        });
+        parsed.slLayoutVersion = 11;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -329,7 +339,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 10,
+    slLayoutVersion: 11,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,

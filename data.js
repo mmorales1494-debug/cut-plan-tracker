@@ -391,10 +391,12 @@ const BLOCK_DAYS = [
     key: "1", name: "Push + Squat", short: "Push",
     warmup: ["2 min jumping jacks or jog in place", "Arm circles and cross-body arm swings ×10 each", "Push-ups ×10", "Bodyweight squats ×10", "Scap pull-ups ×8 — hang, pull your shoulder blades down"],
     exercises: [
+      // Squat first: after bench and incline, tight chest and front delts make reaching back for
+      // the bar painful. Fresh shoulders get under it fine, and pressing after squats doesn't suffer.
+      { name: "Squat", kind: "barbell", sets: 3, reps: [5, 5], rest: 180, start: 205, increment: 5, warmup: "ramp", hold: true },
       { name: "Bench Press", kind: "barbell", sets: 4, reps: [6, 8], rest: 180, start: 150, increment: 5, warmup: "ramp" },
       { name: "Incline Dumbbell Press", kind: "dumbbell", sets: 3, reps: [8, 12], rest: 120, start: 50, increment: 5,
         cue: "Bench back up about 30° — upper chest. Weight is per dumbbell." },
-      { name: "Squat", kind: "barbell", sets: 3, reps: [5, 5], rest: 180, start: 205, increment: 5, warmup: "ramp", hold: true },
       { name: "Lateral Raise", kind: "dumbbell", sets: 3, reps: [12, 20], rest: 90, start: 15, increment: 5, superset: "A",
         cue: "Slight lean forward, lead with the elbows, stop at shoulder height." },
       // Overhead rather than pushdowns: one study (Maeo et al. 2023) found ~40% more triceps
