@@ -29,20 +29,24 @@ eq(ctx.extraSuggestions(dayOf(A), today).every(p => p.reason && p.label), true, 
 S.days["2026-11-04"] = { workout: { type: "resistance", routineId: A.id, exercises: [
   { name: "Skull Crusher (EZ Bar)", extra: true, sets: [{ weight: lb(50), reps: 10 }] },
 ] } };
-eq(ctx.extraSuggestions(dayOf(A), today)[0].name, "Tricep Pushdown", "skull crushers last time -> pushdowns now");
+const tri = () => ctx.extraSuggestions(dayOf(A), today).find(p => p.label === "Triceps").name;
+eq(tri(), "Tricep Pushdown", "skull crushers last time -> pushdowns now");
 S.days["2026-11-06"] = { workout: { type: "resistance", routineId: A.id, exercises: [
   { name: "Tricep Pushdown", extra: true, sets: [{ weight: lb(40), reps: 12 }] },
 ] } };
-eq(ctx.extraSuggestions(dayOf(A), today)[0].name, "Tricep Kickback (Dumbbell)", "then kickbacks");
+eq(tri(), "Tricep Kickback (Dumbbell)", "then kickbacks");
 S.days["2026-11-07"] = { workout: { type: "resistance", routineId: A.id, exercises: [
   { name: "Tricep Kickback (Dumbbell)", extra: true, sets: [{ weight: lb(15), reps: 12 }] },
 ] } };
-eq(ctx.extraSuggestions(dayOf(A), today)[0].name, "Skull Crusher (EZ Bar)", "and back around");
+eq(tri(), "Skull Crusher (EZ Bar)", "and back around");
+// triceps already got 3 sets this week from those, so the untouched muscles come first now
+eq(ctx.extraSuggestions(dayOf(A), today)[0].label !== "Triceps", true, "muscles with fewer sets this week lead");
 
 // ---- a slot already on the day shows as added, not a second pick ----
 const withFacePull = dayOf(A, ["Squat", "Face Pull"]);
 const picks = ctx.extraSuggestions(withFacePull, today);
-eq(picks.map(p => [p.label, p.done]), [["Triceps", false], ["Shoulder health", true], ["Core", false]], "face pulls on the day -> slot done");
+eq(picks.map(p => [p.label, p.done]).sort(), [["Core", false], ["Shoulder health", true], ["Triceps", false]], "face pulls on the day -> slot done");
+eq(picks[picks.length - 1].done, true, "a done slot drops to the end");
 
 // ---- gear you don't own is skipped; a slot with nothing you own drops out ----
 S.equipment.cable = false;
@@ -74,7 +78,7 @@ const vmGet = name => require("vm").runInContext(name, ctx);
 const blk = key => ctx.blockRoutine(vmGet("BLOCK_DAYS").find(d => d.key === key));
 const blockDay = key => { const r = blk(key); r.id = "routine_block_" + key; S.routines.push(r); return dayOf(r, r.exercises.map(e => e.name)); };
 const push = blockDay("1"), pull = blockDay("2"), arms = blockDay("3"), ints = blockDay("c1"), steady = blockDay("c2");
-const labels = d => ctx.extraSuggestions(d, today).map(p => p.label);
+const labels = d => ctx.extraSuggestions(d, today).filter(p => !p.label.startsWith("Catch-up")).sort((a, b) => a.order - b.order).map(p => p.label);
 eq(labels(push), ["Chest", "Rear delts", "Abs", "Calves"], "Push: chest, rear delts, abs, calves");
 eq(labels(pull), ["Biceps", "Traps", "Hamstrings", "Grip"], "Pull: biceps, traps, hamstrings, grip");
 eq(labels(arms), ["Triceps", "Rear delts", "Abs", "Legs"], "Arms: triceps, rear delts, abs, legs");
@@ -101,8 +105,21 @@ S.equipment = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, band
 S.days["2026-11-05"] = { workout: { type: "resistance", routineId: "routine_block_1", exercises: [
   { name: "Cable Fly (High to Low)", extra: true, sets: [{ weight: lb(15), reps: 12 }] },
 ] } };
-eq(ctx.extraSuggestions(push, today)[0].name, "Incline Dumbbell Fly", "cable flys last time -> incline dumbbell flys");
+eq(ctx.extraSuggestions(push, today).find(p => p.label === "Chest").name, "Incline Dumbbell Fly", "cable flys last time -> incline dumbbell flys");
 S.days = {};
+
+// ---- aimed at what's behind this week ----
+S.days = {};
+const pullPicks = ctx.extraSuggestions(pull, today); // a Sunday, nothing logged this week
+const cu = pullPicks.find(p => p.label.startsWith("Catch-up"));
+eq(cu && cu.muscle, "Calves", "no calf slot on Pull and 0 calf sets by Sunday -> a calf catch-up");
+eq(pullPicks.every(p => p.done || p.weekSets == null || typeof p.weekSets === "number"), true, "picks carry this week's sets");
+eq(ctx.extraSuggestions(pull, "2026-11-02").some(p => p.label.startsWith("Catch-up")), false, "no catch-up on a Monday — the week can still cover it");
+eq(ctx.extraSuggestions(ints, today).some(p => p.label.startsWith("Catch-up")), false, "no catch-up on cardio days");
+const pushLaid = { workout: { ...push.workout, exercises: push.workout.exercises.map(e => ({ name: e.name, sets: [{}, {}, {}] })) } };
+const pushPicks = ctx.extraSuggestions(pushLaid, today);
+eq(pushPicks.map(p => p.weekSets), [...pushPicks.map(p => p.weekSets)].sort((a, b) => a - b), "Push: fewest sets this week first");
+eq(pushPicks.slice(0, 2).map(p => p.label).sort(), ["Abs", "Calves"], "abs and calves (0 this week) ahead of chest, which today's bench and incline already cover");
 
 // ---- "Add ~10 min" / "Add ~15 min": the top picks that fit, in order ----
 const mins = (...m) => m.map((minutes, i) => ({ name: "x" + i, minutes }));

@@ -1317,3 +1317,5 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
 .next-chip.dim { color: var(--text-dim); }
 .lib-steps { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; color: var(--text); }
 .lib-steps li { margin-bottom: 6px; }
+.week-sets { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text-dim); font-weight: 600; white-space: nowrap; }
+.week-sets.low { background: var(--accent-soft); color: var(--accent); }

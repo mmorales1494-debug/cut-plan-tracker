@@ -2743,7 +2743,51 @@ function extraSuggestions(day, dateKey) {
       .sort((a, b) => a.last.localeCompare(b.last) || a.i - b.i)[0].x;
     picks.push({ ...slot, ...pick, done: false });
   }
-  return picks;
+  return aimAtLaggingMuscles(day, dateKey, picks);
+}
+
+// The main muscle an exercise trains (its weight-1 group), or null.
+function mainMuscle(name) {
+  const m = EXERCISE_MUSCLES[name];
+  return m ? (Object.keys(m).find(g => m[g] === 1) || null) : null;
+}
+
+// Sets per muscle this week as they'll stand after today: logged sets Monday through yesterday,
+// plus every set laid out today (done or not) — so today's chest work counts before it's done.
+function weekSetsIncludingToday(day, dateKey) {
+  const out = setsPerMuscle(weekStartKey(dateKey), addDays(dateKey, -1));
+  for (const ex of day.workout.exercises) {
+    const m = EXERCISE_MUSCLES[ex.name] || (ex.muscle ? { [ex.muscle]: 1 } : null);
+    if (!m) continue;
+    for (const [g, w] of Object.entries(m)) out[g] = (out[g] || 0) + (ex.sets || []).length * w;
+  }
+  return out;
+}
+
+// Things that only the add-ons train in the block. From Wednesday on, one still at zero gets a
+// catch-up pick on a lifting day that doesn't already have a slot for it.
+const CATCH_UP = { Calves: ["Standing Calf Raise (Dumbbell)"], Abs: ["Cable Crunch", "Barbell Rollout (Knees)", "Plank"] };
+
+// Puts the muscles that are behind this week (under 10 sets) first, fewest first, and says how
+// many sets each has; the plan's order still breaks ties.
+function aimAtLaggingMuscles(day, dateKey, picks) {
+  const week = weekSetsIncludingToday(day, dateKey);
+  const tagged = picks.map((p, i) => {
+    const g = mainMuscle(p.name);
+    return { ...p, muscle: g, weekSets: g ? Math.round(week[g] * 2) / 2 : null, order: i };
+  });
+  const routine = routineForDay(day);
+  const dow = (parseKey(dateKey).getDay() + 6) % 7; // Monday = 0
+  if (isBlock(routine) && !routine.cardio && dow >= 2) {
+    const covered = new Set(tagged.map(p => p.muscle));
+    for (const [g, names] of Object.entries(CATCH_UP)) {
+      if (covered.has(g) || (week[g] || 0) > 0) continue;
+      const x = names.map(n => EXTRA_EXERCISES.find(e => e.name === n)).find(e => e && ownsEquipment(e.needs) && !day.workout.exercises.some(d => d.name === e.name));
+      if (x) { tagged.push({ label: `Catch-up: ${g.toLowerCase()}`, reason: `No ${g.toLowerCase()} sets yet this week.`, ...x, done: false, muscle: g, weekSets: 0, order: 99 }); break; }
+    }
+  }
+  const lagging = p => !p.done && p.weekSets != null && p.weekSets < 10;
+  return tagged.sort((a, b) => (lagging(b) - lagging(a)) || (lagging(a) && lagging(b) ? a.weekSets - b.weekSets : 0) || a.order - b.order);
 }
 
 // "Add ~10 min" / "Add ~15 min": the most important add-ons that fit, in order (never skipping
@@ -2779,13 +2823,13 @@ function renderExtraPanel(day) {
   return `
     <div class="extra-panel">
       <div class="row"><h3 style="margin:0;">Finish the session</h3><button class="icon-btn" data-action="toggleExtraPanel" aria-label="Close">✕</button></div>
-      <div class="meal-item-macro" style="margin:4px 0 10px;">What I'd add to today's workout, most important first — stop whenever you run out of time.</div>
+      <div class="meal-item-macro" style="margin:4px 0 10px;">What I'd add, most useful first — muscles under 10 sets this week (counting today) lead. Stop whenever you run out of time.</div>
       ${picks.map((x, i) => `
         <div class="extra-pick ${x.done ? "done" : ""}">
           <div class="extra-num">${i + 1}</div>
           <div style="flex:1; min-width:0;">
             <div class="meal-item-label">${x.name}${x.done ? "" : ` <span class="recurring-tag">${x.sets}×${x.reps}${x.unit === "sec" ? "s" : ""}${x.perSide ? "/side" : ""} · ~${x.minutes} min</span>`}</div>
-            <div class="meal-item-macro"><strong>${x.label}:</strong> ${x.reason}</div>
+            <div class="meal-item-macro"><strong>${x.label}:</strong> ${x.reason}${!x.done && x.weekSets != null ? ` <span class="week-sets ${x.weekSets < 10 ? "low" : ""}">${x.muscle} · ${x.weekSets} set${x.weekSets === 1 ? "" : "s"} this week</span>` : ""}</div>
           </div>
           ${x.done ? `<span class="extra-added">Added ✓</span>` : `<button class="btn" data-action="addExtra" data-name="${x.name}">Add</button>`}
         </div>
