@@ -1049,3 +1049,29 @@ const HANGBOARD_PRESETS = [
   { name: "Repeaters (7:3)", description: "Classic 7s on / 3s off endurance protocol.", sets: 4, reps: 6, work: 7, rest: 3, restBetweenSets: 180 },
   { name: "Density Hangs", description: "Longer submaximal hangs for aerobic capacity.", sets: 3, reps: 6, work: 20, rest: 10, restBetweenSets: 120 },
 ];
+
+// Which muscles an exercise trains, for "sets per muscle this week": 1 = the main target,
+// 0.5 = a solid secondary. Names cover the block, its swaps, the add-ons and StrongLifts.
+const MUSCLE_GROUPS = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Abs"];
+const EXERCISE_MUSCLES = (() => {
+  const m = {};
+  const set = (names, muscles) => names.forEach(n => { m[n] = muscles; });
+  set(["Squat", "Front Squat", "Goblet Squat", "Leg Press", "Bulgarian Split Squat"], { Quads: 1, Glutes: 1 });
+  set(["Bench Press", "Dumbbell Bench Press", "Machine Chest Press", "Weighted Push-Up", "Bench Press (light)"], { Chest: 1, Triceps: 0.5, Shoulders: 0.5 });
+  set(["Incline Dumbbell Press", "Incline Barbell Press", "Incline Machine Press"], { Chest: 1, Shoulders: 0.5, Triceps: 0.5 });
+  set(["Low-to-High Cable Fly", "Cable Fly (High to Low)", "Incline Dumbbell Fly"], { Chest: 1 });
+  set(["Lateral Raise", "Cable Lateral Raise", "Machine Lateral Raise", "Face Pull", "Reverse Dumbbell Fly", "Reverse Pec Deck", "Band External Rotation"], { Shoulders: 1 });
+  set(["Overhead Press", "Seated Dumbbell Shoulder Press", "Machine Shoulder Press"], { Shoulders: 1, Triceps: 0.5 });
+  set(["Overhead Cable Triceps Extension", "Overhead Dumbbell Triceps Extension", "Skull Crusher (EZ Bar)", "Tricep Pushdown", "Tricep Kickback (Dumbbell)"], { Triceps: 1 });
+  set(["Close-Grip Bench Press", "Weighted Dip", "Close-Grip Dumbbell Press"], { Triceps: 1, Chest: 0.5 });
+  set(["Weighted Pull-Up", "Pull-Up", "Chin-Up", "Lat Pulldown", "Underhand Lat Pulldown", "Kneeling Cable Pulldown", "Single-Arm Cable Pulldown", "One-Arm Dumbbell Row", "Seated Cable Row", "Chest-Supported Machine Row", "Barbell Row"], { Back: 1, Biceps: 0.5 });
+  set(["Straight-Arm Pulldown", "Dumbbell Shrug"], { Back: 1 });
+  set(["EZ-Bar Curl", "Dumbbell Curl", "Cable Curl", "Hammer Curl", "Cable Rope Hammer Curl", "Incline Dumbbell Curl", "Bayesian Cable Curl", "Concentration Curl", "Bicep Curl (Dumbbell)"], { Biceps: 1 });
+  set(["Romanian Deadlift", "Dumbbell Romanian Deadlift"], { Hamstrings: 1, Glutes: 1 });
+  set(["Deadlift"], { Hamstrings: 0.5, Glutes: 1, Back: 0.5 });
+  set(["Seated Cable Leg Curl", "Machine Leg Curl", "Lying Dumbbell Leg Curl"], { Hamstrings: 1 });
+  set(["Back Extension"], { Glutes: 0.5, Hamstrings: 0.5 });
+  set(["Standing Calf Raise (Dumbbell)"], { Calves: 1 });
+  set(["Hanging Leg Raise", "Lying Leg Raise", "Cable Crunch", "Plank", "Barbell Rollout (Knees)", "Pallof Press"], { Abs: 1 });
+  return m;
+})();

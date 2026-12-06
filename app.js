@@ -785,6 +785,7 @@ let quickAddCoreOpen = false;
 let sessionView = loadSessionView(); // { dateKey, page, summary } while the full-screen workout is open
 let sessionClockId = null;
 let sessionNavHtml = ""; // Back / Next, rendered into the bottom bar so it stacks with the rest timer
+let progressGoalOpen = false;
 let workoutsPage = "program"; // Workouts tab: program | history | lifts | routines
 let programOpen = null; // routine id expanded on the Program page
 let liftOpen = null; // lift name expanded on the Lifts page
@@ -3738,29 +3739,121 @@ function renderTonnageChart() {
   `;
 }
 
+// ---------- Progress: headline numbers, strength, sets per muscle ----------
+
+function liftingDayKeys() {
+  return Object.keys(state.days).filter(k => dayTrained(state.days[k])).sort();
+}
+
+// Weeks in a row (Mon–Sun) with at least one session; this week counts once it has one.
+function weekStreak() {
+  const trained = new Set(liftingDayKeys().map(weekStartKey));
+  let wk = weekStartKey(formatDateKey(new Date()));
+  if (!trained.has(wk)) wk = addDays(wk, -7);
+  let n = 0;
+  while (trained.has(wk)) { n++; wk = addDays(wk, -7); }
+  return n;
+}
+
+// Logged sets per muscle from fromKey to toKey (inclusive): 1 per set for the main target,
+// half for a secondary.
+function setsPerMuscle(fromKey, toKey) {
+  const out = Object.fromEntries(MUSCLE_GROUPS.map(g => [g, 0]));
+  for (const [k, d] of Object.entries(state.days)) {
+    if (k < fromKey || k > toKey || !d.workout || d.workout.type !== "resistance") continue;
+    for (const ex of d.workout.exercises) {
+      const m = EXERCISE_MUSCLES[ex.name];
+      if (!m) continue;
+      const n = loggedSets(ex).length;
+      for (const [g, w] of Object.entries(m)) out[g] += n * w;
+    }
+  }
+  return out;
+}
+
+// Estimated 1RM for the program's main lifts: now, and the change over the last ~4 weeks.
+const KEY_LIFTS = ["Squat", "Bench Press", "Overhead Press", "Romanian Deadlift", "Weighted Pull-Up", "Chin-Up", "Incline Dumbbell Press", "One-Arm Dumbbell Row"];
+function keyLiftStats() {
+  const today = formatDateKey(new Date());
+  const monthAgo = addDays(today, -28);
+  return KEY_LIFTS.map(name => {
+    const rows = collectExerciseHistory(name).filter(r => r.weight > 0);
+    if (!rows.length) return null;
+    const e1 = rows.map(r => ({ x: r.dateKey, y: estimated1RM(r.weight, r.reps) }));
+    const now = e1[e1.length - 1];
+    // Compare against ~4 weeks ago, but never across more than 8 weeks: an old entry from
+    // another program (or another implement under the same name) isn't a trend.
+    const recent = e1.filter(p => p.x >= addDays(today, -56));
+    const before = [...recent].reverse().find(p => p.x <= monthAgo) || recent[0];
+    const change = before && before.x < now.x ? now.y - before.y : null;
+    return { name, now: now.y, change, since: before ? before.x : null, spark: e1.slice(-12).map(p => p.y), last: rows[rows.length - 1] };
+  }).filter(Boolean);
+}
+
 function renderProgressShell() {
+  const today = formatDateKey(new Date());
+  const monthStart = today.slice(0, 8) + "01";
+  const sessionsThisMonth = liftingDayKeys().filter(k => k >= monthStart).length;
+  const streak = weekStreak();
+  const series = weightSeries();
+  const avg = series.length ? rollingAverageSeries(series, 7) : [];
+  const bw = avg.length ? avg[avg.length - 1].y : null;
+  const wk = weekStartKey(today);
+  const muscles = setsPerMuscle(wk, today);
+  const weekSets = Object.values(state.days).length ? Object.entries(state.days).filter(([k, d]) => k >= wk && k <= today && d.workout && d.workout.type === "resistance").reduce((n, [, d]) => n + d.workout.exercises.reduce((m, e) => m + loggedSets(e).length, 0), 0) : 0;
+  const lifts = keyLiftStats();
+  const maxBar = Math.max(20, ...Object.values(muscles));
+  const hasWaist = waistSeries().length > 1;
   return `
-    ${renderGoalCard()}
+    <div class="stat-grid">
+      <div class="stat-tile"><div class="tile-num">${sessionsThisMonth}</div><div class="tile-label">sessions this month</div></div>
+      <div class="stat-tile"><div class="tile-num">${streak}</div><div class="tile-label">week streak</div></div>
+      <div class="stat-tile"><div class="tile-num">${bw != null ? bw.toFixed(1) : "—"}</div><div class="tile-label">lb, 7-day avg</div></div>
+      <div class="stat-tile"><div class="tile-num">${weekSets}</div><div class="tile-label">sets this week</div></div>
+    </div>
+
     <div class="card">
-      <h2>Weight trend</h2>
+      <h2>Strength</h2>
+      <div class="meal-item-macro" style="margin:-4px 0 6px;">Estimated 1-rep max from your best set each session, and the change over about 4 weeks.</div>
+      ${lifts.length ? lifts.map(l => `
+        <button class="list-row" data-action="openLift" data-name="${l.name}">
+          <span><strong>${l.name}</strong><span class="list-sub">~${Math.round(toDisplayWeight(l.now))} ${state.weightUnit} · best set ${toDisplayWeight(l.last.weight)} × ${l.last.reps}</span></span>
+          <span class="lift-right ${l.change > 0.5 ? "up" : ""}">${sparklineSVG(l.spark)}<span class="delta ${l.change > 0.5 ? "up" : l.change < -0.5 ? "down" : ""}">${l.change == null ? "new" : `${l.change > 0.5 ? "+" : ""}${Math.round(toDisplayWeight(l.change))}`}</span></span>
+        </button>`).join("") : `<div class="empty-state">Log a few sessions to see strength trends</div>`}
+    </div>
+
+    <div class="card">
+      <h2>Sets per muscle this week</h2>
+      <div class="meal-item-macro" style="margin:-4px 0 10px;">Since Monday. Around 10–20 hard sets a week per muscle is the range most growth research lands on; secondary muscles count half.</div>
+      ${MUSCLE_GROUPS.map(g => {
+        const v = Math.round(muscles[g] * 2) / 2;
+        return `<div class="muscle-row"><span class="muscle-name">${g}</span><div class="muscle-bar"><div class="muscle-target" style="left:${10 / maxBar * 100}%; width:${10 / maxBar * 100}%"></div><div class="muscle-fill ${v >= 10 && v <= 20 ? "in" : v > 20 ? "over" : ""}" style="width:${Math.min(100, v / maxBar * 100)}%"></div></div><span class="muscle-num">${v}</span></div>`;
+      }).join("")}
+    </div>
+
+    <div class="card">
+      <h2>Bodyweight</h2>
       <div id="weight-trend-summary" class="meal-item-macro" style="margin-bottom:8px;"></div>
       <div id="weight-chart-slot" class="chart-wrap"><div class="empty-state">Loading…</div></div>
     </div>
-    <div class="card">
-      <h2>Waist trend</h2>
-      <div class="meal-item-macro" style="margin-bottom:8px;">A steadier read on visible fat loss than the scale — track this if the gut is what you actually care about.</div>
+    ${hasWaist ? `<div class="card">
+      <h2>Waist</h2>
       <div id="waist-trend-summary" class="meal-item-macro" style="margin-bottom:8px;"></div>
       <div id="waist-chart-slot" class="chart-wrap"><div class="empty-state">Loading…</div></div>
-    </div>
+    </div>` : ""}
     <div class="card">
       <h2>Photos</h2>
-      <input type="file" accept="image/*" capture="environment" data-action="addPhoto" style="margin-bottom:10px;">
-      <div id="photo-grid-slot" class="photo-grid"></div>
+      <label class="btn secondary upload-btn">Add a progress photo<input type="file" accept="image/*" capture="environment" data-action="addPhoto" hidden></label>
+      <div id="photo-grid-slot" class="photo-grid" style="margin-top:10px;"></div>
       <div style="margin-top:12px;">
         <button class="btn secondary" data-action="toggleComparePhotos" style="width:100%;">${comparePhotosOpen ? "Close comparison" : "Compare photos"}</button>
         ${comparePhotosOpen ? `<div id="compare-photos-slot" style="margin-top:10px;"><div class="empty-state">Loading…</div></div>` : ""}
       </div>
     </div>
+    <button class="list-row ${progressGoalOpen ? "open" : ""}" data-action="toggleProgressGoal">
+      <span><strong>Calorie & weight goal</strong><span class="list-sub">For a cut or a bulk — sets the daily calorie targets</span></span>${CHEVRON_SVG}
+    </button>
+    ${progressGoalOpen ? renderGoalCard() : ""}
   `;
 }
 
@@ -5319,6 +5412,11 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "toggleProgressGoal") { progressGoalOpen = !progressGoalOpen; render(); return; }
+  if (action === "openLift") {
+    currentTab = "workouts"; workoutsPage = "lifts"; liftOpen = el.dataset.name; liftFilter = "";
+    render(); window.scrollTo(0, 0); return;
+  }
   if (action === "workoutsPage") { workoutsPage = el.dataset.page; render(); window.scrollTo(0, 0); return; }
   if (action === "toggleProgramSession") { programOpen = programOpen === el.dataset.id ? null : el.dataset.id; render(); return; }
   if (action === "toggleLift") { liftOpen = liftOpen === el.dataset.name ? null : el.dataset.name; render(); return; }

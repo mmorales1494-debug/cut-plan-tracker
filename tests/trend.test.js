@@ -16,5 +16,26 @@ eq(ctx.trendRatePerWeek(avg.slice(-2)), null, "no rate from one day");
 eq(ctx.trendRatePerWeek(avg), null, "no rate across a two-month gap");
 const steady = Array.from({ length: 15 }, (_, i) => ({ x: `2026-12-${String(i + 1).padStart(2, "0")}`, y: 174 + i * 0.1 }));
 eq(Math.round(ctx.trendRatePerWeek(ctx.rollingAverageSeries(steady, 7)) * 10) / 10, 0.7, "steady 0.1/day gain reads as +0.7 lb/wk");
+// ---- weekly sets per muscle and the strength list ----
+const vm = require("vm");
+const run = code => vm.runInContext(code, ctx);
+const lb = w => ctx.toStorageWeight(w);
+run(`state.weightUnit = "lb"`);
+const S = run("state");
+const today = ctx.formatDateKey(new Date());
+const wk = ctx.weekStartKey(today);
+S.days = {};
+S.days[wk] = { workout: { type: "resistance", routineId: "x", exercises: [
+  { name: "Bench Press", sets: [{ weight: lb(150), reps: 8 }, { weight: lb(150), reps: 8 }, { weight: lb(150), reps: "" }] },
+  { name: "Lateral Raise", sets: [{ weight: lb(15), reps: 20 }] },
+] } };
+const m = ctx.setsPerMuscle(wk, today);
+eq([m.Chest, m.Triceps, m.Shoulders], [2, 1, 2], "bench counts chest 1, triceps/shoulders half; unlogged row ignored");
+S.days["2026-09-24"] = { workout: { type: "resistance", exercises: [{ name: "Incline Dumbbell Press", sets: [{ weight: lb(135), reps: 5 }] }] } };
+S.days[wk].workout.exercises.push({ name: "Incline Dumbbell Press", sets: [{ weight: lb(50), reps: 12 }] });
+const inc = ctx.keyLiftStats().find(l => l.name === "Incline Dumbbell Press");
+eq(inc.change, null, "no change reported across a 2+ month gap");
+eq(ctx.weekStreak() >= 1, true, "this week's session starts a streak");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
