@@ -386,6 +386,8 @@ const BLOCK_HANGBOARD_NOTES = {
 // weight in lb (null = find it), increment the jump in lb once every set tops the range.
 // superset groups exercises done back to back, with the rest after the pair. needs is the
 // equipment an exercise depends on; hold keeps a lift at maintenance (no automatic jumps).
+const STEADY_VEST_NOTE = "Weight vest (optional): fine for the step-ups, walks and squats + marching — never for jumping. Simplest: keep it on the whole time and swap the jump rope for brisk high-knee marching, so there's no changing in the 15 s breaks. Keep it light enough that you can still talk.";
+
 const BLOCK_DAYS = [
   {
     key: "1", name: "Push + Squat", short: "Push",
@@ -440,7 +442,8 @@ const BLOCK_DAYS = [
     exercises: [
       { name: "Steady Cardio Circuit", kind: "circuit", rounds: 8, work: 180, rest: 15,
         stations: ["Easy jump rope (or easy jumping jacks)", "Step-ups on the bench, alternating legs", "Farmer or suitcase walks, light dumbbells (switch hands each lap)", "Bodyweight squats, then march in place"],
-        cue: "About 25 minutes at a pace where you could still talk in short sentences — that easy pace builds the aerobic base the PFA needs. New station every 3 min, twice through." },
+        cue: "About 25 minutes at a pace where you could still talk in short sentences — that easy pace builds the aerobic base the PFA needs. New station every 3 min, twice through.",
+        gearNote: STEADY_VEST_NOTE },
     ],
   },
   {

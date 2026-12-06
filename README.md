@@ -49,7 +49,8 @@ shifts the next one:
 
 Home cardio, no leaving the house: **Intervals** — 10 × (40 s hard jump rope or high knees /
 80 s easy), about 20 min; **Steady** — 8 × 3 min easy stations (jump rope or jacks, bench
-step-ups, farmer or suitcase walks, squats and marching), about 26 min. Both run on the timer, which beeps at
+step-ups, farmer or suitcase walks, squats and marching), about 26 min — optionally in a weight
+vest (never for jumping: keep it on and march instead of jumping rope). Both run on the timer, which beeps at
 every switch, names the next station, and counts rounds.
 
 A day flows top to bottom on the Today tab: a warm-up checklist, then the lifts — ramp-up

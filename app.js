@@ -243,6 +243,14 @@ function loadState() {
         });
         parsed.slLayoutVersion = 11;
       }
+      // Layout v12: the Steady circuit says how to use the weight vest.
+      if (parsed.slLayoutVersion < 12) {
+        parsed.routines.forEach(r => {
+          if (r.program !== BLOCK_PROGRAM || r.blockKey !== "c2") return;
+          r.exercises.forEach(e => { if (e.kind === "circuit" && !e.gearNote) e.gearNote = STEADY_VEST_NOTE; });
+        });
+        parsed.slLayoutVersion = 12;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -339,7 +347,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 11,
+    slLayoutVersion: 12,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
@@ -2346,6 +2354,7 @@ function renderCardioBlock(ex, exIdx, cfg, day) {
       ${renderMediaRow(ex.name, cfg.kind === "intervals" ? "jump rope interval workout beginner" : "low impact cardio circuit at home")}
       <div class="meal-item-macro acc-cue">${cfg.cue}</div>
       ${cfg.stations ? `<ol class="cardio-stations">${cfg.stations.map(st => `<li>${st}</li>`).join("")}</ol>` : ""}
+      ${cfg.gearNote ? `<div class="meal-item-macro acc-cue">🦺 ${cfg.gearNote}</div>` : ""}
       <div class="meal-item-macro" style="margin:6px 0 8px;">About ${minutes} min on the timer — it beeps at every switch and counts rounds as you go.</div>
       ${remaining > 0
         ? `<button class="btn ${running ? "secondary" : ""}" data-action="startCardio" data-ex="${exIdx}" style="width:100%; margin-bottom:8px;" ${running ? "disabled" : ""}>${running ? "Running — controls in the bar below" : `▶ Start${done ? ` the last ${remaining} round${remaining === 1 ? "" : "s"}` : ""} (${remaining} × ${cfg.kind === "circuit" ? `${Math.round(cfg.work / 60)} min` : `${cfg.work} s`})`}</button>`

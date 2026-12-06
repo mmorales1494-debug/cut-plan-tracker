@@ -284,6 +284,17 @@ eq(v11.routines.find(r => r.blockKey === "1").exercises[1].start, 155, "v11: oth
 eq(v11.days[started].workout.exercises.map(e => e.name).slice(0, 3), ["Bench Press", "Incline Dumbbell Press", "Squat"], "v11: a day already started isn't reordered");
 eq(run("BLOCK_DAYS")[0].exercises[0].name, "Squat", "fresh blocks start with squat too");
 
+// ---- v12: the Steady circuit gets the weight-vest note; nothing else on it changes ----
+const v11s = JSON.parse(JSON.stringify(v11));
+v11s.slLayoutVersion = 11;
+const v11circ = v11s.routines.find(r => r.blockKey === "c2").exercises[0];
+delete v11circ.gearNote;
+v11circ.rounds = 6; // an edit survives
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(v11s));
+const c12 = ctx.loadState().routines.find(r => r.blockKey === "c2").exercises[0];
+eq([/vest/.test(c12.gearNote || ""), c12.rounds], [true, 6], "v12: vest note added, edits kept");
+eq(ctx.loadState().routines.find(r => r.blockKey === "c1").exercises[0].gearNote, undefined, "v12: not on the jump-rope intervals");
+
 // ---- a weight typed once on set 1, the rest ticked with it blank, counts for every set ----
 eq(ctx.carryWeightsForward([{ weight: lb(35), reps: 15 }, { weight: "", reps: 15 }, { weight: "", reps: 15 }]).map(st => show(st.weight)), [35, 35, 35], "blank weights after a typed one carry it");
 eq(ctx.carryWeightsForward([{ weight: "", reps: 8 }, { weight: lb(10), reps: 7 }]).map(st => show(st.weight)), ["", 10], "nothing to carry before the first typed weight");
