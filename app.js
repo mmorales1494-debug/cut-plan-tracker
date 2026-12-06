@@ -1069,6 +1069,17 @@ function shortExerciseName(name) {
   return name.replace(/\s*\(.*?\)\s*/g, "").replace("Dumbbell", "DB").replace("Overhead Cable Triceps Extension", "Overhead Triceps").replace("Steady Cardio Circuit", "Circuit");
 }
 
+// "2 of 5 done" for the checklist header — daily items checked today; one-time items vanish once done.
+function checklistSummary(day) {
+  const items = state.checklistItems || [];
+  if (!items.length) return "";
+  const daily = items.filter(s => s.recurring);
+  const done = daily.filter(s => day.supplements && day.supplements[s.id]).length;
+  const oneTime = items.length - daily.length;
+  if (daily.length && done === daily.length && !oneTime) return "All done ✓";
+  return [daily.length ? `${done}/${daily.length} daily` : "", oneTime ? `${oneTime} to do` : ""].filter(Boolean).join(" · ");
+}
+
 function renderNextUpCard(day) {
   const today = formatDateKey(new Date());
   const isToday = viewDate === today;
@@ -1204,6 +1215,32 @@ function renderToday(day) {
     </div>`;
 
   return `
+    <div class="card">
+      ${collapsibleCardHeader("checklist", "Daily checklist", checklistSummary(day))}
+      ${state.collapsedCards.checklist ? "" : `
+      <div class="meal-item-macro" style="margin-bottom:8px; margin-top:10px;">Daily items reset fresh every morning. One-time tasks stick around until you check them off, then they're gone for good.</div>
+      ${state.checklistItems.length ? state.checklistItems.map(s => {
+        const checkedNow = s.recurring ? !!day.supplements[s.id] : false;
+        const checkAction = s.recurring ? "toggleSupplement" : "completeOneTimeItem";
+        return `
+        <div class="meal-item">
+          <button class="todo-check ${checkedNow ? "checked" : ""}" data-action="${checkAction}" data-id="${s.id}"></button>
+          <div class="todo-label">${s.label}${s.recurring ? ` <span class="recurring-tag">↻ daily</span>` : ""}</div>
+          <button class="remove-set" data-action="removeChecklistItem" data-id="${s.id}">✕</button>
+        </div>`;
+      }).join("") : `<div class="empty-state">Nothing here yet — add something below</div>`}
+      <div class="add-item-row" style="margin-top:8px;">
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="checklist-input" placeholder="Add an item…" style="flex:1;">
+          <button class="btn secondary" data-action="addChecklistItem">Add</button>
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--text-dim);">
+          <input type="checkbox" id="checklist-recurring-input" style="width:auto;"> Repeats daily (e.g. meds/supplements)
+        </label>
+      </div>
+      `}
+    </div>
+
     ${renderWeekStrip()}
     ${renderNextUpCard(day)}
 
@@ -1241,32 +1278,6 @@ function renderToday(day) {
     </div>
 
     ${nutritionCard}
-
-    <div class="card">
-      ${collapsibleCardHeader("checklist", "Daily checklist")}
-      ${state.collapsedCards.checklist ? "" : `
-      <div class="meal-item-macro" style="margin-bottom:8px; margin-top:10px;">Daily items reset fresh every morning. One-time tasks stick around until you check them off, then they're gone for good.</div>
-      ${state.checklistItems.length ? state.checklistItems.map(s => {
-        const checkedNow = s.recurring ? !!day.supplements[s.id] : false;
-        const checkAction = s.recurring ? "toggleSupplement" : "completeOneTimeItem";
-        return `
-        <div class="meal-item">
-          <button class="todo-check ${checkedNow ? "checked" : ""}" data-action="${checkAction}" data-id="${s.id}"></button>
-          <div class="todo-label">${s.label}${s.recurring ? ` <span class="recurring-tag">↻ daily</span>` : ""}</div>
-          <button class="remove-set" data-action="removeChecklistItem" data-id="${s.id}">✕</button>
-        </div>`;
-      }).join("") : `<div class="empty-state">Nothing here yet — add something below</div>`}
-      <div class="add-item-row" style="margin-top:8px;">
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="checklist-input" placeholder="Add an item…" style="flex:1;">
-          <button class="btn secondary" data-action="addChecklistItem">Add</button>
-        </div>
-        <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--text-dim);">
-          <input type="checkbox" id="checklist-recurring-input" style="width:auto;"> Repeats daily (e.g. meds/supplements)
-        </label>
-      </div>
-      `}
-    </div>
 
     ${renderMealSwipeCard(day)}
 
