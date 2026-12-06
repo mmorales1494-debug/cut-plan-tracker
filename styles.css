@@ -1,38 +1,39 @@
 :root {
-  --bg: #000000;
-  --surface: #141518;
-  --surface-2: #1f2025;
-  --surface-3: #2a2b31;
-  --border: #26272d;
-  --text: #f4f5f7;
-  --text-dim: #8d919b;
-  --accent: #b4ef4a;
-  --accent-ink: #0e1503;
-  --accent-soft: rgba(180, 239, 74, 0.14);
-  --accent-dim: #4f6b1d;
+  /* Matches the app icon: steel-blue bars on deep navy. */
+  --bg: #0b0f15;
+  --surface: #151b24;
+  --surface-2: #1e2631;
+  --surface-3: #28313e;
+  --border: #222a35;
+  --text: #eef2f7;
+  --text-dim: #8b96a6;
+  --accent: #8fb4d9;
+  --accent-ink: #0c1420;
+  --accent-soft: rgba(143, 180, 217, 0.16);
+  --accent-dim: #3d5673;
   --warn: #f2b13d;
-  --bad: #f0606f;
-  --good: #b4ef4a;
+  --bad: #f0707e;
+  --good: #8fb4d9;
   --radius: 20px;
   --radius-sm: 14px;
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: #f2f3f5;
+  --bg: #f1f4f8;
   --surface: #ffffff;
-  --surface-2: #eceef1;
-  --surface-3: #e0e3e8;
-  --border: #e2e5ea;
-  --text: #111316;
-  --text-dim: #6a707c;
-  --accent: #4f8f00;
+  --surface-2: #e9eef4;
+  --surface-3: #dde4ec;
+  --border: #e0e6ed;
+  --text: #0f1620;
+  --text-dim: #667385;
+  --accent: #3a6ea5;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(79, 143, 0, 0.12);
-  --accent-dim: #d9ecc0;
+  --accent-soft: rgba(58, 110, 165, 0.12);
+  --accent-dim: #d3e1f0;
   --warn: #b06a00;
   --bad: #c9303e;
-  --good: #4f8f00;
+  --good: #3a6ea5;
   color-scheme: light;
 }
 

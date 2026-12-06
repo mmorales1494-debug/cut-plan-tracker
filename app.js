@@ -3288,7 +3288,7 @@ function renderExerciseProgressionCard(name) {
   const recent = rows.slice(-8).reverse();
   const weightPoints = rows.map(r => ({ x: r.dateKey, y: r.weight }));
   const oneRMPoints = rows.map(r => ({ x: r.dateKey, y: estimated1RM(r.weight, r.reps) }));
-  const chart = rows.length > 1 ? lineChartSVG([weightPoints, oneRMPoints], ["#4fd1c5", "#EF9F27"]) : "";
+  const chart = rows.length > 1 ? lineChartSVG([weightPoints, oneRMPoints], ["#8fb4d9", "#EF9F27"]) : "";
   const latest1RM = rows.length ? oneRMPoints[oneRMPoints.length - 1].y : null;
   return `
     <div class="card" data-exercise-name="${name.toLowerCase()}">
@@ -3475,7 +3475,7 @@ function renderClimbingProgressChart() {
     <div class="card">
       <h2>Climbing progress</h2>
       <div class="meal-item-macro" style="margin-bottom:8px;">Hardest grade per week — currently ${CLIMBING_GRADES[latest.y]}</div>
-      <div class="chart-wrap">${lineChartSVG([series], ["#4fd1c5"])}</div>
+      <div class="chart-wrap">${lineChartSVG([series], ["#8fb4d9"])}</div>
     </div>
   `;
 }
@@ -3894,7 +3894,7 @@ function maxHangTestHistory() {
 function renderMaxHangTestCard(day) {
   const test = day.maxHangTest;
   const history = maxHangTestHistory();
-  const chart = history.length > 1 ? lineChartSVG([history.map(h => ({ x: h.dateKey, y: h.addedWeightLb }))], ["#4fd1c5"]) : "";
+  const chart = history.length > 1 ? lineChartSVG([history.map(h => ({ x: h.dateKey, y: h.addedWeightLb }))], ["#8fb4d9"]) : "";
   return `
     <div class="card">
       <h2>Max Hang Test</h2>
