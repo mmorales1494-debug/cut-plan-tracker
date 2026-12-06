@@ -229,17 +229,144 @@ const STRONGLIFTS_TEMPLATE = {
 
 // What you own, so suggestions only pick things you can actually do. Editable in Settings.
 const EQUIPMENT_OPTIONS = [
+  { id: "barbell", label: "Barbell + plates" },
+  { id: "rack", label: "Squat rack" },
+  { id: "bench", label: "Bench" },
+  { id: "inclineBench", label: "Bench tilts (incline)" },
   { id: "dumbbells", label: "Dumbbells" },
   { id: "ezBar", label: "EZ curl bar" },
   { id: "cable", label: "Cable / pulley" },
-  { id: "pullupBar", label: "Pull-up bar" },
-  { id: "bands", label: "Resistance bands" },
   { id: "lowPulley", label: "Low pulley + ankle strap (seated cable leg curls)" },
+  { id: "pullupBar", label: "Pull-up bar" },
+  { id: "dipBars", label: "Dip bars" },
+  { id: "machines", label: "Weight machines (leg press, leg curl, pulldown, chest press…)" },
+  { id: "bands", label: "Resistance bands" },
 ];
 // Adjustable dumbbells (NÜOBELL): 5–80 lb in 5 lb steps, per hand. Progression never asks for
 // a weight outside this.
 const DEFAULT_DUMBBELLS = { min: 5, max: 80, step: 5 };
-const DEFAULT_EQUIPMENT = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: false };
+const DEFAULT_EQUIPMENT = { barbell: true, rack: true, bench: true, inclineBench: true, dumbbells: true, ezBar: true, cable: true, pullupBar: true, dipBars: false, machines: false, bands: false, lowPulley: false };
+
+// Where you train. Home's gear is state.equipment / state.dumbbells (what it's always been);
+// the others carry their own. The guesses here are editable in Settings -> Where you train.
+const DEFAULT_GYMS = [
+  { id: "home", name: "Home" },
+  { id: "work", name: "Work",
+    equipment: { barbell: true, rack: true, bench: true, inclineBench: true, dumbbells: true, ezBar: true, cable: true, lowPulley: true, pullupBar: true, dipBars: true, machines: true, bands: true },
+    dumbbells: { min: 5, max: 120, step: 5 } },
+  { id: "mesarim", name: "Mesa Rim",
+    equipment: { barbell: true, rack: true, bench: true, inclineBench: true, dumbbells: true, ezBar: true, cable: true, lowPulley: true, pullupBar: true, dipBars: false, machines: false, bands: true },
+    dumbbells: { min: 5, max: 80, step: 5 } },
+];
+
+// What each block exercise needs, and what it can turn into when that isn't there (or when you
+// just want a change). A swap keeps the slot — sets, reps, rest, superset — and progresses on its
+// own history. Listed closest first; the gear check picks the first one the gym has.
+const BLOCK_GEAR = {
+  "Squat": ["barbell", "rack"],
+  "Bench Press": ["barbell", "rack", "bench"],
+  "Incline Dumbbell Press": ["dumbbells", "inclineBench"],
+  "Lateral Raise": ["dumbbells"],
+  "Overhead Cable Triceps Extension": ["cable"],
+  "Weighted Pull-Up": ["pullupBar"],
+  "Romanian Deadlift": ["barbell"],
+  "Seated Cable Leg Curl": ["lowPulley"],
+  "One-Arm Dumbbell Row": ["dumbbells", "bench"],
+  "Single-Arm Cable Pulldown": ["cable"],
+  "Hanging Leg Raise": ["pullupBar"],
+  "Face Pull": ["cable"],
+  "Hammer Curl": ["dumbbells"],
+  "Overhead Press": ["barbell", "rack"],
+  "Chin-Up": ["pullupBar"],
+  "Close-Grip Bench Press": ["barbell", "rack", "bench"],
+  "EZ-Bar Curl": ["ezBar"],
+  "Skull Crusher (EZ Bar)": ["ezBar", "bench"],
+  "Incline Dumbbell Curl": ["dumbbells", "inclineBench"],
+};
+const BLOCK_SWAPS = {
+  "Squat": [
+    { name: "Goblet Squat", kind: "dumbbell", gear: ["dumbbells"], cue: "Heaviest dumbbell held at your chest, elbows inside your knees; sit straight down between your heels." },
+    { name: "Bulgarian Split Squat", kind: "dumbbell", gear: ["dumbbells", "bench"], perSide: true, cue: "Back foot on the bench, dumbbells at your sides; drop the back knee straight down." },
+    { name: "Leg Press", kind: "machine", gear: ["machines"], cue: "Feet shoulder-width mid-plate; lower until your hips just start to tuck, press through the whole foot." },
+    { name: "Front Squat", kind: "barbell", gear: ["barbell", "rack"], cue: "Bar on the front of your shoulders, elbows high; stays easy on the shoulders that reach back for a back squat." },
+  ],
+  "Bench Press": [
+    { name: "Dumbbell Bench Press", kind: "dumbbell", gear: ["dumbbells", "bench"], cue: "Flat bench, dumbbells over your chest; lower to the sides of your chest, press back up and slightly in." },
+    { name: "Machine Chest Press", kind: "machine", gear: ["machines"], cue: "Handles at mid-chest height; press out, slow on the way back." },
+    { name: "Weighted Push-Up", kind: "weighted", gear: [], cue: "Plate on your upper back (or the vest); body in one line, chest to the floor." },
+  ],
+  "Incline Dumbbell Press": [
+    { name: "Incline Barbell Press", kind: "barbell", gear: ["barbell", "rack", "inclineBench"], cue: "Bench about 30°, bar to the upper chest." },
+    { name: "Incline Machine Press", kind: "machine", gear: ["machines"], cue: "Seat so the handles start at upper-chest height." },
+    { name: "Low-to-High Cable Fly", kind: "cable", gear: ["cable"], cue: "Pulleys low, sweep your hands up and together to chin height — upper chest." },
+  ],
+  "Lateral Raise": [
+    { name: "Cable Lateral Raise", kind: "cable", gear: ["cable"], cue: "Low pulley, handle in the far hand; raise out to shoulder height — tension the whole way." },
+    { name: "Machine Lateral Raise", kind: "machine", gear: ["machines"], cue: "Pads on the outside of your elbows; lift to shoulder height." },
+  ],
+  "Overhead Cable Triceps Extension": [
+    { name: "Overhead Dumbbell Triceps Extension", kind: "dumbbell", gear: ["dumbbells"], cue: "One dumbbell in both hands behind your head, elbows by your ears; straighten your arms." },
+    { name: "Skull Crusher (EZ Bar)", kind: "ezbar", gear: ["ezBar", "bench"], cue: "Lower the bar behind the top of your head, elbows pointing up." },
+    { name: "Tricep Pushdown", kind: "cable", gear: ["cable"], cue: "Elbows pinned at your sides; push down until your arms are straight." },
+  ],
+  "Weighted Pull-Up": [
+    { name: "Lat Pulldown", kind: "machine", gear: ["machines"], cue: "Grip just outside shoulders; pull the bar to your upper chest, chest up." },
+    { name: "Kneeling Cable Pulldown", kind: "cable", gear: ["cable"], cue: "Kneel under the high pulley with a bar; pull to your upper chest." },
+  ],
+  "Romanian Deadlift": [
+    { name: "Dumbbell Romanian Deadlift", kind: "dumbbell", gear: ["dumbbells"], cue: "Dumbbells along your thighs, soft knees; push your hips back until you feel the hamstrings, then stand." },
+    { name: "Back Extension", kind: "bodyweight", gear: ["rack"], cue: "In the rack: heels under the safeties, pad just below the hip bones; hinge, don't round." },
+  ],
+  "Seated Cable Leg Curl": [
+    { name: "Machine Leg Curl", kind: "machine", gear: ["machines"], cue: "Pad just above your heels; curl, pause, lower over about 3 seconds." },
+    { name: "Lying Dumbbell Leg Curl", kind: "dumbbell", gear: ["dumbbells", "bench"], cue: "Face down, knees just off the bench, a dumbbell between your feet; curl it up, lower slowly." },
+  ],
+  "One-Arm Dumbbell Row": [
+    { name: "Seated Cable Row", kind: "cable", gear: ["cable"], cue: "Sit tall, pull the handle to your belly, squeeze your shoulder blades." },
+    { name: "Chest-Supported Machine Row", kind: "machine", gear: ["machines"], cue: "Chest on the pad; row your elbows back past your ribs." },
+    { name: "Barbell Row", kind: "barbell", gear: ["barbell"], cue: "Hinge to about 45°, pull the bar to your lower ribs." },
+  ],
+  "Single-Arm Cable Pulldown": [
+    { name: "Lat Pulldown", kind: "machine", gear: ["machines"], cue: "Grip just outside shoulders; pull the bar to your upper chest." },
+    { name: "Straight-Arm Pulldown", kind: "cable", gear: ["cable"], cue: "Arms straight, sweep the bar from overhead down to your thighs." },
+  ],
+  "Hanging Leg Raise": [
+    { name: "Lying Leg Raise", kind: "bodyweight", gear: [], cue: "On your back, hands under your hips; raise straight legs, lower slowly without arching." },
+    { name: "Cable Crunch", kind: "cable", gear: ["cable"], cue: "Kneel, rope behind your head; crunch your ribs toward your hips." },
+  ],
+  "Face Pull": [
+    { name: "Reverse Dumbbell Fly", kind: "dumbbell", gear: ["dumbbells"], cue: "Chest on the incline bench, light dumbbells; lift out to the sides leading with the elbows." },
+    { name: "Reverse Pec Deck", kind: "machine", gear: ["machines"], cue: "Face the pad, arms straight; sweep the handles back." },
+  ],
+  "Hammer Curl": [
+    { name: "Cable Rope Hammer Curl", kind: "cable", gear: ["cable"], cue: "Rope on the low pulley, thumbs up; curl without swinging." },
+  ],
+  "Overhead Press": [
+    { name: "Seated Dumbbell Shoulder Press", kind: "dumbbell", gear: ["dumbbells", "inclineBench"], cue: "Bench upright; press the dumbbells from your shoulders to overhead." },
+    { name: "Machine Shoulder Press", kind: "machine", gear: ["machines"], cue: "Handles at shoulder height; press up, slow down." },
+  ],
+  "Chin-Up": [
+    { name: "Underhand Lat Pulldown", kind: "machine", gear: ["machines"], cue: "Palms facing you, shoulder-width; pull to your upper chest." },
+    { name: "Kneeling Cable Pulldown", kind: "cable", gear: ["cable"], cue: "Underhand grip on a bar from the high pulley; pull to your upper chest." },
+  ],
+  "Close-Grip Bench Press": [
+    { name: "Weighted Dip", kind: "weighted", gear: ["dipBars"], cue: "Upright torso for triceps; lower until your upper arms are level, press up." },
+    { name: "Close-Grip Dumbbell Press", kind: "dumbbell", gear: ["dumbbells", "bench"], cue: "Dumbbells pressed together over your chest, elbows tucked." },
+  ],
+  "EZ-Bar Curl": [
+    { name: "Dumbbell Curl", kind: "dumbbell", gear: ["dumbbells"], cue: "Palms up, elbows still; curl both together." },
+    { name: "Cable Curl", kind: "cable", gear: ["cable"], cue: "Bar on the low pulley; curl without leaning back." },
+  ],
+  "Skull Crusher (EZ Bar)": [
+    { name: "Overhead Dumbbell Triceps Extension", kind: "dumbbell", gear: ["dumbbells"], cue: "One dumbbell in both hands behind your head; straighten your arms." },
+    { name: "Tricep Pushdown", kind: "cable", gear: ["cable"], cue: "Elbows pinned at your sides; push down until straight." },
+  ],
+  "Incline Dumbbell Curl": [
+    { name: "Bayesian Cable Curl", kind: "cable", gear: ["cable"], cue: "Face away from the low pulley, arm behind you; curl forward — biceps in the stretch." },
+    { name: "Dumbbell Curl", kind: "dumbbell", gear: ["dumbbells"], cue: "Palms up, elbows still." },
+  ],
+};
+
 
 // The add-ons. sets x reps are where to start with no history; after that they open at
 // whatever you did last time. perSide shows "each side" on the reps; unit "sec" logs seconds;

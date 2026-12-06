@@ -257,6 +257,9 @@ function loadState() {
       if (!parsed.platePairs) parsed.platePairs = JSON.parse(JSON.stringify(DEFAULT_PLATE_PAIRS));
       if (!parsed.equipment) parsed.equipment = { ...DEFAULT_EQUIPMENT };
       if (!parsed.dumbbells) parsed.dumbbells = { ...DEFAULT_DUMBBELLS };
+      parsed.equipment = { ...DEFAULT_EQUIPMENT, ...parsed.equipment };
+      if (!parsed.gyms) parsed.gyms = JSON.parse(JSON.stringify(DEFAULT_GYMS));
+      if (!parsed.activeGymId) parsed.activeGymId = "home";
       // one-time addition: rotator cuff work wasn't in any routine before — add it if missing
       // (still just a normal exercise afterward, remove it in Workout Routines if not wanted).
       // StrongLifts routines, Accessory Day and the home block are left alone — they carry their own lists.
@@ -334,7 +337,12 @@ function loadState() {
       }
       delete parsed.todos;
       return parsed;
-    } catch (e) { /* fall through to fresh state */ }
+    } catch (e) {
+      // Something in the saved data tripped a migration. Keep an untouched copy before falling
+      // through to a fresh state, so the next save can't overwrite the only copy of your logs.
+      try { localStorage.setItem(STORAGE_KEY + "_recovery_" + Date.now(), raw); } catch (e2) { /* storage full */ }
+      console.error("Ledge: couldn't load saved data — a copy was kept", e);
+    }
   }
   return {
     meta: { startDate: PLAN_START },
@@ -475,7 +483,7 @@ function nextRoutineFor(dateKey, pool) {
 function routineExercisesForDay(routine) {
   // Block days leave out anything that needs gear you haven't checked in Settings -> Equipment
   // (the seated cable leg curl waits for the low pulley).
-  if (isBlock(routine)) return routine.exercises.filter(ex => !ex.needs || ownsEquipment(ex.needs));
+  if (isBlock(routine)) return routine.exercises.map(ex => blockExerciseForGym(routine, ex)).filter(Boolean);
   if (!isStrongLifts(routine) || !state.slShortSessions) return routine.exercises;
   return routine.exercises.filter(ex => !STRONGLIFTS_SHORT_SKIP.includes(ex.name));
 }
@@ -1019,6 +1027,42 @@ function collapsibleCardHeader(cardId, title, summary = "") {
 }
 
 
+function renderGymPicker(compact) {
+  const gyms = gymList();
+  return `<div class="gym-picker ${compact ? "compact" : ""}">${gyms.map(g => `<button class="gym-chip ${g.id === activeGym().id ? "active" : ""}" data-action="setGym" data-gym="${g.id}">${g.name}</button>`).join("")}</div>`;
+}
+
+// Moving gyms before anything's logged lays the day out again for the new place's gear. Once
+// sets are in, the day stays as it is — swap single exercises by hand.
+function relayDayForGym(day) {
+  if (!day || day.workout.type !== "resistance" || !day.workout.exercises.length || dayHasLoggedSets(day)) return;
+  const routine = routineForDay(day);
+  if (!isBlock(routine)) return;
+  const keep = day.workout.exercises.filter(e => e.quickAdd || e.extra);
+  setDayRoutine(day, routine, viewDate);
+  day.workout.exercises.push(...keep);
+}
+
+function renderBlockSwapSheet(ex, exIdx, cfg, routine) {
+  const baseName = cfg.swapFor || ex.name;
+  const options = [];
+  if (cfg.swapFor) options.push({ name: baseName, note: "the plan's exercise", gear: BLOCK_GEAR[baseName] || [] });
+  for (const a of BLOCK_SWAPS[baseName] || []) if (a.name !== ex.name) options.push({ name: a.name, note: a.cue, gear: a.gear });
+  const rows = options.map(o => {
+    const ok = hasGear(o.gear);
+    const missing = (o.gear || []).filter(g => !ownsEquipment(g)).map(g => (EQUIPMENT_OPTIONS.find(x => x.id === g) || { label: g }).label.split(" (")[0].toLowerCase());
+    return `<button class="swap-option ${ok ? "" : "unavailable"}" ${ok ? `data-action="blockSwapTo" data-ex="${exIdx}" data-name="${o.name}"` : "disabled"}>
+      <span class="swap-name">${o.name}</span>
+      <span class="swap-note">${ok ? o.note : `Needs ${missing.join(", ")} — not at ${activeGym().name}`}</span>
+    </button>`;
+  }).join("");
+  return `<div class="swap-sheet">
+    <div class="row"><strong>Swap ${shortExerciseName(ex.name)} for…</strong><button class="icon-btn" data-action="toggleBlockSwap" data-ex="${exIdx}" aria-label="Close">✕</button></div>
+    <div class="meal-item-macro" style="margin:2px 0 8px;">Same sets, reps and rest. A swap progresses on its own history${loggedSets(ex).length ? " — sets logged so far are cleared" : ""}.</div>
+    ${rows || `<div class="empty-state">No alternatives for this one.</div>`}
+  </div>`;
+}
+
 // ---------- Workout mode: the session, full screen, one exercise (or superset) at a time ----------
 //
 // It's a view over the same day.workout the Today card logs into: every page reuses the normal
@@ -1181,7 +1225,7 @@ function renderSessionView(day) {
   ensureSessionClock();
   let body = "";
   if (page.kind === "warmup") {
-    body = renderStrongLiftsRoutinePicker(day, routine) + renderBlockHeader(routine) + renderBlockWarmup(day, routine);
+    body = (routine.cardio ? "" : `<div class="gym-row"><span class="gym-label">Training at</span>${renderGymPicker(true)}</div>`) + renderStrongLiftsRoutinePicker(day, routine) + renderBlockHeader(routine) + renderBlockWarmup(day, routine);
   } else if (page.kind === "ex") {
     const htmls = day.workout.exercises.map((ex, i) => page.idxs.includes(i) ? renderWorkoutExercise(day, routine, ex, i) : "");
     body = groupSupersets(routine, page.idxs.map(i => day.workout.exercises[i]), page.idxs.map(i => htmls[i]));
@@ -1334,6 +1378,7 @@ function renderNextUpCard(day) {
     <div class="next-title">${routine.name}</div>
     <div class="next-sub">${exercises.length} exercise${exercises.length === 1 ? "" : "s"} · about ${minutes} min${routine.blockKey ? ` · Week ${blockWeek(viewDate)} of ${BLOCK_WEEKS}` : ""}</div>
     <div class="next-list">${chips}${exercises.length > 6 ? `<span class="next-chip">+${exercises.length - 6}</span>` : ""}</div>
+    ${routine.cardio ? "" : `<div class="gym-row"><span class="gym-label">Training at</span>${renderGymPicker(true)}</div>`}
     <div class="next-actions">
       <button class="btn ${rest ? "secondary" : ""}" data-action="startSession">${PLAY_SVG}${rest ? "Train anyway" : "Start"}</button>
     </div>
@@ -1966,7 +2011,7 @@ function isCardioKind(kind) {
 
 function blockConfig(routine, exName) {
   if (!isBlock(routine)) return null;
-  return routine.exercises.find(e => e.name === exName && e.kind) || null;
+  return routine.exercises.find(e => e.name === exName && e.kind) || blockSwapConfig(routine, exName);
 }
 
 function blockRoutines() {
@@ -2006,12 +2051,13 @@ function blockLoadStep(cfg) {
   const kg = state.weightUnit === "kg";
   if (cfg.kind === "barbell" || cfg.kind === "ezbar") return loadableStep();
   if (cfg.kind === "dumbbell") return kg ? 2.5 : dumbbellRack().step;
+  if (cfg.kind === "machine") return kg ? 2.5 : 5;
   return kg ? 1.25 : 2.5; // cable pin and harness: single plates
 }
 
 // The dumbbells you own, in lb: { min, max, step }.
 function dumbbellRack() {
-  const d = state.dumbbells || DEFAULT_DUMBBELLS;
+  const d = gymDumbbells();
   return { min: Number(d.min) || 5, max: Number(d.max) || 80, step: Number(d.step) || 5 };
 }
 
@@ -2510,10 +2556,64 @@ function accessoryConfigFor(routine, ex) {
   return slAccessoryConfig(routine, ex.name);
 }
 
+// ---------- Where you train ----------
+// Home's gear is state.equipment / state.dumbbells, as it always was; Work and Mesa Rim carry
+// their own. Everything that asks "do I have X?" asks the gym you're at right now.
+function gymList() {
+  return state.gyms && state.gyms.length ? state.gyms : DEFAULT_GYMS;
+}
+function activeGym() {
+  const gyms = gymList();
+  return gyms.find(g => g.id === state.activeGymId) || gyms[0];
+}
+function gymEquipment(gym = activeGym()) {
+  return gym.id === "home" || !gym.equipment ? (state.equipment || DEFAULT_EQUIPMENT) : gym.equipment;
+}
+function gymDumbbells(gym = activeGym()) {
+  return gym.id === "home" || !gym.dumbbells ? (state.dumbbells || DEFAULT_DUMBBELLS) : gym.dumbbells;
+}
+
 function ownsEquipment(id) {
-  if (!id) return true; // barbell, bench, plates — every setup has them
-  const eq = state.equipment || DEFAULT_EQUIPMENT;
-  return !!eq[id];
+  if (!id) return true; // nothing special needed
+  const eq = gymEquipment();
+  return id in eq ? !!eq[id] : !!DEFAULT_EQUIPMENT[id];
+}
+
+function hasGear(list) {
+  return (list || []).every(ownsEquipment);
+}
+
+// A block exercise swapped for one of its alternatives: same slot (sets, reps, rest, superset,
+// maintenance hold), the alternative's own kind and cue, and its own progression history.
+function blockSwapConfig(routine, name) {
+  for (const base of routine.exercises) {
+    const alt = (BLOCK_SWAPS[base.name] || []).find(a => a.name === name);
+    if (!alt) continue;
+    return {
+      ...base, name: alt.name, kind: alt.kind, cue: alt.cue, swapFor: base.name, needs: undefined,
+      perSide: alt.perSide != null ? alt.perSide : base.perSide,
+      barbell: alt.kind === "barbell",
+      start: alt.kind === "weighted" ? 0 : null,
+      increment: alt.kind === "weighted" || alt.kind === "cable" ? 2.5 : 5,
+      warmup: alt.kind === "barbell" ? "ramp" : undefined,
+    };
+  }
+  return null;
+}
+
+// Which alternatives the gym you're at can do, closest first.
+function availableSwaps(baseName) {
+  return (BLOCK_SWAPS[baseName] || []).filter(a => hasGear(a.gear));
+}
+
+// A block exercise as it should go on a day at this gym: itself, the closest alternative the gym
+// has, or nothing. Optional exercises (a \`needs\` piece of kit, like the low-pulley leg curl) only
+// stand in with a machine — at home they just wait for the kit.
+function blockExerciseForGym(routine, ex) {
+  const gear = (BLOCK_GEAR[ex.name] || []).concat(ex.needs ? [ex.needs] : []);
+  if (hasGear(gear)) return ex;
+  const alt = availableSwaps(ex.name).find(a => !ex.needs || a.kind === "machine");
+  return alt ? blockSwapConfig(routine, alt.name) : null;
 }
 
 // The finishers to suggest for a day, in the plan's order: for each slot, the option you own
@@ -2758,8 +2858,13 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
     <div class="exercise-block">
       <div class="row">
         <h3 style="margin:0;">${ex.name} <span class="recurring-tag">${blockSchemeLabel(cfg, p)}</span></h3>
-        <span class="meal-item-macro">${done}/${ex.sets.length}</span>
+        <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
+          <span class="meal-item-macro">${done}/${ex.sets.length}</span>
+          ${(BLOCK_SWAPS[cfg.swapFor || ex.name] || []).length ? `<button class="swap-btn" data-action="toggleBlockSwap" data-ex="${exIdx}" aria-label="Swap exercise">⇄ Swap</button>` : ""}
+        </div>
       </div>
+      ${cfg.swapFor ? `<div class="meal-item-macro swapped-note">In place of ${cfg.swapFor}</div>` : ""}
+      ${swapExerciseIndex === exIdx ? renderBlockSwapSheet(ex, exIdx, cfg, routineForDay(day)) : ""}
       ${renderMediaRow(ex.name)}
       ${cfg.cue ? `<div class="meal-item-macro acc-cue">${cfg.cue}</div>` : ""}
       <div class="meal-item-macro" style="margin:6px 0 8px;">${blockNote(p, cfg)} Rest ${formatRest(cfg.rest || ACCESSORY_REST_SECONDS)}${cfg.superset ? " after the pair" : ""}.</div>
@@ -3613,18 +3718,19 @@ function renderSettings() {
       <div class="meal-item-macro" style="margin-top:8px;">Keep Ledge on screen during rest (it stays awake). If you switch to your music app or lock the phone, iPhone pauses Ledge and the alarm can't go off until you come back to it.</div>
     </div>
     <div class="card">
-      <h2>Equipment</h2>
-      <div class="meal-item-macro" style="margin-bottom:4px;">What you have at home — "Have extra time?" only suggests things you can do with these.</div>
+      <h2>Where you train</h2>
+      <div class="meal-item-macro" style="margin-bottom:10px;">Each place keeps its own gear and dumbbells. Lifts the place can't do swap to the closest thing it can; "Have extra time?" only suggests what's there.</div>
+      ${renderGymPicker()}
+      <div style="margin-top:12px;">
       ${EQUIPMENT_OPTIONS.map(o => `
         <label class="check-row">
           <input type="checkbox" data-action="toggleEquipment" data-id="${o.id}" ${ownsEquipment(o.id) ? "checked" : ""}>
           <span>${o.label}</span>
         </label>
       `).join("")}
-    </div>
-    <div class="card">
-      <h2>Dumbbells</h2>
-      <div class="meal-item-macro" style="margin-bottom:8px;">Adjustable set, per hand. Progression only lands on weights in this range and stops at the top.</div>
+      </div>
+      <h3 style="margin-top:14px;">Dumbbells at ${activeGym().name}</h3>
+      <div class="meal-item-macro" style="margin-bottom:8px;">Per hand. Progression only lands on weights in this range and stops at the top.</div>
       <div class="two-col">
         ${["min", "max", "step"].map(k => `<div class="field"><label>${{ min: "Lightest (lb)", max: "Heaviest (lb)", step: "Steps of (lb)" }[k]}</label><input type="number" inputmode="decimal" data-action="setDumbbellRack" data-field="${k}" value="${dumbbellRack()[k]}"></div>`).join("")}
       </div>
@@ -5123,6 +5229,29 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "setGym") {
+    if (state.activeGymId === el.dataset.gym) return;
+    state.activeGymId = el.dataset.gym;
+    relayDayForGym(day);
+    saveState(); render(); return;
+  }
+  if (action === "toggleBlockSwap") {
+    const i = Number(el.dataset.ex);
+    swapExerciseIndex = swapExerciseIndex === i ? null : i;
+    render(); return;
+  }
+  if (action === "blockSwapTo") {
+    const i = Number(el.dataset.ex);
+    const ex = day.workout.exercises[i];
+    const routine = routineForDay(day);
+    const cfg = blockConfig(routine, el.dataset.name);
+    if (!ex || !cfg) return;
+    if (loggedSets(ex).length && !confirm(`Swap to ${el.dataset.name}? The ${loggedSets(ex).length} set(s) logged on ${ex.name} today are cleared.`)) return;
+    day.workout.exercises[i] = { name: cfg.name, barbell: cfg.kind === "barbell", sets: blockRows(blockPrescription(cfg, viewDate)) };
+    day.workout.routinePinned = true;
+    swapExerciseIndex = null;
+    saveState(); render(); return;
+  }
   if (action === "sessionPage") {
     const n = Number(el.dataset.page);
     if (!sessionView || !(n >= 0)) return;
@@ -6137,11 +6266,16 @@ document.getElementById("view-root").addEventListener("change", e => {
   }
   if (action === "setDumbbellRack") {
     if (el.value === "" || !(Number(el.value) > 0)) return;
-    state.dumbbells = { ...dumbbellRack(), [el.dataset.field]: Number(el.value) };
+    const gym = activeGym();
+    const next = { ...dumbbellRack(), [el.dataset.field]: Number(el.value) };
+    if (gym.id === "home") state.dumbbells = next; else gym.dumbbells = next;
     saveState(); return;
   }
   if (action === "toggleEquipment") {
-    state.equipment = { ...(state.equipment || DEFAULT_EQUIPMENT), [el.dataset.id]: el.checked };
+    const gym = activeGym();
+    const next = { ...DEFAULT_EQUIPMENT, ...gymEquipment(gym), [el.dataset.id]: el.checked };
+    if (gym.id === "home") state.equipment = next; else gym.equipment = next;
+    relayDayForGym(getOrCreateDay(viewDate));
     saveState(); return;
   }
   if (action === "toggleRestAlarmSound") { state.restAlarmSound = el.checked; saveState(); return; }
