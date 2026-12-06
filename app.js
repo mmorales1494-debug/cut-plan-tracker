@@ -1651,6 +1651,17 @@ function blockStartKg(cfg) {
   return toStorageWeight(roundToStep(cfg.start / KG_TO_LB, blockLoadStep(cfg)));
 }
 
+// A set logged with the weight left blank, after one with a weight, was done at that weight —
+// you type it once and tick the rest. (Pull-ups typed +0 stay bodyweight: "0" isn't blank.)
+function carryWeightsForward(sets) {
+  let prev = "";
+  return sets.map(st => {
+    const blank = st.weight === "" || st.weight == null;
+    if (!blank) { prev = st.weight; return st; }
+    return prev === "" ? st : { ...st, weight: prev };
+  });
+}
+
 // Every block session of this lift before dateKey, oldest first. Deload weeks (the built-in
 // week 6, or a "take a deload week") are left out: an easy week is neither a hit nor a miss.
 function blockSessions(name, beforeKey) {
@@ -1664,7 +1675,7 @@ function blockSessions(name, beforeKey) {
     const d = state.days[key];
     if (!d.workout || d.workout.type !== "resistance" || !ids.has(d.workout.routineId)) continue;
     const ex = d.workout.exercises.find(e => e.name === name);
-    const logged = ex ? loggedSets(ex) : [];
+    const logged = ex ? carryWeightsForward(loggedSets(ex)) : [];
     if (!logged.length) continue;
     const workWeight = logged.reduce((max, st) => Math.max(max, Number(st.weight) || 0), 0);
     const workSets = logged.filter(st => sameWeight(Number(st.weight) || 0, workWeight));
@@ -1725,6 +1736,20 @@ function blockPrescription(cfg, dateKey) {
     return { ...p, status: "deloadWeek", normalKg: weightKg, weightKg: toStorageWeight(light), deloadUntil: dw.end };
   }
   return p;
+}
+
+// Copies set `from`'s weight into the later sets not logged yet that are blank or still at the
+// app's pre-filled weight — never one you typed yourself. Returns the sets it changed.
+function fillWeightDown(ex, from) {
+  const w = ex.sets[from] && ex.sets[from].weight;
+  if (w === "" || w == null) return [];
+  const changed = [];
+  ex.sets.forEach((st, i) => {
+    if (i <= from || Number(st.reps) > 0) return;
+    const blank = st.weight === "" || st.weight == null;
+    if ((blank || st.prescribed) && !sameWeight(Number(st.weight) || 0, Number(w))) { st.weight = w; changed.push(i); }
+  });
+  return changed;
 }
 
 function blockRows(p) {
@@ -5550,6 +5575,7 @@ document.getElementById("view-root").addEventListener("input", e => {
     const ex = day.workout.exercises[exIdx];
     const field = el.dataset.field;
     ex.sets[setIdx][field] = field === "weight" ? toStorageWeight(el.value) : (el.value === "" ? "" : Number(el.value));
+    if (field === "weight") delete ex.sets[setIdx].prescribed; // typed by you now
     day.workout.routinePinned = true;
     saveState();
     if (field === "weight" && ex.barbell) {
@@ -5596,6 +5622,18 @@ document.getElementById("view-root").addEventListener("change", e => {
     return;
   }
   if (action === "setField" && el.dataset.field === "weight" && el.value !== "") {
+    // Type the weight once: later sets still blank (and not logged yet) take it too.
+    const exIdx = Number(el.dataset.ex);
+    const ex = day.workout.exercises[exIdx];
+    const from = Number(el.dataset.set);
+    const filled = ex ? fillWeightDown(ex, from) : [];
+    if (filled.length) {
+      saveState();
+      for (const i of filled) {
+        const input = document.querySelector(`[data-action="setField"][data-field="weight"][data-ex="${exIdx}"][data-set="${i}"]`);
+        if (input) input.value = toDisplayWeight(ex.sets[i].weight);
+      }
+    }
     const repsInput = document.querySelector(`[data-action="setField"][data-field="reps"][data-ex="${el.dataset.ex}"][data-set="${el.dataset.set}"]`);
     if (repsInput) repsInput.focus();
     return;

@@ -284,6 +284,27 @@ eq(v11.routines.find(r => r.blockKey === "1").exercises[1].start, 155, "v11: oth
 eq(v11.days[started].workout.exercises.map(e => e.name).slice(0, 3), ["Bench Press", "Incline Dumbbell Press", "Squat"], "v11: a day already started isn't reordered");
 eq(run("BLOCK_DAYS")[0].exercises[0].name, "Squat", "fresh blocks start with squat too");
 
+// ---- a weight typed once on set 1, the rest ticked with it blank, counts for every set ----
+eq(ctx.carryWeightsForward([{ weight: lb(35), reps: 15 }, { weight: "", reps: 15 }, { weight: "", reps: 15 }]).map(st => show(st.weight)), [35, 35, 35], "blank weights after a typed one carry it");
+eq(ctx.carryWeightsForward([{ weight: "", reps: 8 }, { weight: lb(10), reps: 7 }]).map(st => show(st.weight)), ["", 10], "nothing to carry before the first typed weight");
+eq(ctx.carryWeightsForward([{ weight: lb(10), reps: 8 }, { weight: 0, reps: 7 }]).map(st => show(st.weight)), [10, 0], "a typed 0 stays 0");
+{
+  const st11 = JSON.parse(JSON.stringify(v11));
+  const pushR = st11.routines.find(r => r.blockKey === "1");
+  st11.block = { createdAt: "2026-12-01" };
+  st11.days = { "2026-12-05": { workout: { type: "resistance", routineId: pushR.id, routinePinned: true, exercises: [
+    { name: "Overhead Cable Triceps Extension", sets: [{ weight: lb(35), reps: 15, target: 15 }, { weight: "", reps: 15, target: 15 }, { weight: "", reps: 15, target: 15 }] },
+  ] } } };
+  ctx.localStorage.setItem("cutPlanState", JSON.stringify(st11));
+  run("state = loadState()");
+  const tri = run("BLOCK_DAYS")[0].exercises.find(e => e.name === "Overhead Cable Triceps Extension");
+  const pr = ctx.blockPrescription(tri, "2026-12-10");
+  eq([pr.status, show(pr.weightKg), pr.targets], ["up", 40, [10, 10, 10]], "15/15/15 at 35 (typed once) -> 40 next time");
+  const ex = { sets: [{ weight: lb(35), reps: "" }, { weight: "", reps: "" }, { weight: "", reps: 12 }, { weight: lb(30), reps: "" }, { weight: lb(40), reps: "", prescribed: true }] };
+  eq(ctx.fillWeightDown(ex, 0), [1, 4], "typing set 1's weight fills down");
+  eq(ex.sets.map(st => show(st.weight)), [35, 35, "", 30, 35], "blank or still-prescribed, unlogged sets get it; typed or logged ones don't");
+}
+
 // ---- every drawing the app points at exists ----
 const missing = [];
 const media = run("EXERCISE_MEDIA");
