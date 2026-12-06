@@ -1319,3 +1319,12 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
 .lib-steps li { margin-bottom: 6px; }
 .week-sets { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text-dim); font-weight: 600; white-space: nowrap; }
 .week-sets.low { background: var(--accent-soft); color: var(--accent); }
+
+/* Workout mode touches */
+.btn.just-logged { animation: logged-pop .6s ease; }
+@keyframes logged-pop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 var(--accent); }
+  35% { transform: scale(1.08); box-shadow: 0 0 0 8px var(--accent-soft); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+.rest-up-next { padding: 0 16px 10px; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

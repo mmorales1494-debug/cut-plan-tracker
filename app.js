@@ -707,6 +707,7 @@ function render() {
   if (inSession) {
     viewDate = sessionView.dateKey;
     html = renderSessionView(state.days[viewDate]);
+    if (!sessionView.summary && !wakeLockSentinel) requestWakeLock();
   } else if (currentTab === "today") html = renderToday(day);
   else if (currentTab === "workouts") html = renderWorkouts();
   else if (currentTab === "progress") html = renderProgressShell();
@@ -793,7 +794,15 @@ let extraPanelOpen = false;
 let quickAddCoreOpen = false;
 let sessionView = loadSessionView(); // { dateKey, page, summary } while the full-screen workout is open
 let sessionClockId = null;
-let sessionNavHtml = ""; // Back / Next, rendered into the bottom bar so it stacks with the rest timer
+let sessionNavHtml = "";
+let justLogged = null; // "exIdx-setIdx" of the set just ticked, for its flash
+
+// A logged set flashes (and buzzes, where the phone allows it from a web app).
+function setLoggedFeedback(key) {
+  justLogged = key;
+  try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) { /* not available */ }
+  setTimeout(() => { if (justLogged === key) justLogged = null; }, 900);
+} // Back / Next, rendered into the bottom bar so it stacks with the rest timer
 let progressGoalOpen = false;
 let workoutsPage = "program"; // Workouts tab: program | history | lifts | routines
 let programOpen = null; // routine id expanded on the Program page
@@ -1208,6 +1217,24 @@ function sessionPageDone(day, page) {
   return false;
 }
 
+// The set that comes next, in session order — superset partners alternate (the one with fewer
+// sets logged goes next). E.g. "Bench Press · set 3 · 155 lb × 8".
+function nextSetUp(day) {
+  if (!day) return null;
+  const pages = sessionPages(day).filter(p => p.kind === "ex");
+  for (const page of pages) {
+    const open = page.idxs.map(i => day.workout.exercises[i]).filter(ex => ex.sets.some(st => !(Number(st.reps) > 0)));
+    if (!open.length) continue;
+    const ex = open.reduce((a, b) => loggedSets(b).length < loggedSets(a).length ? b : a);
+    const sIdx = ex.sets.findIndex(st => !(Number(st.reps) > 0));
+    const st = ex.sets[sIdx];
+    const w = Number(st.weight) > 0 ? `${toDisplayWeight(st.weight)} ${state.weightUnit} × ` : "";
+    const reps = st.target ? `${st.target}` : "";
+    return `${shortExerciseName(ex.name)} · set ${sIdx + 1}${w || reps ? ` · ${w}${reps}` : ""}`;
+  }
+  return null;
+}
+
 function sessionSetCounts(day) {
   const ex = day.workout.exercises;
   return { done: ex.reduce((n, e) => n + loggedSets(e).length, 0), total: ex.reduce((n, e) => n + (e.sets || []).length, 0) };
@@ -1245,6 +1272,7 @@ function closeSession() {
   sessionView = null;
   saveSessionView();
   extraPanelOpen = false;
+  if (!restTimerIntervalId && !timerIntervalId) releaseWakeLock(true);
 }
 
 function finishSession(day) {
@@ -1264,6 +1292,7 @@ function finishSession(day) {
   sessionView = { ...sessionView, summary: true };
   saveSessionView();
   saveState();
+  if (!timerIntervalId) releaseWakeLock(true);
 }
 
 // What each lift does next time, from the same engine that will prescribe it.
@@ -2629,7 +2658,7 @@ function renderAccessoryBlock(ex, exIdx, cfg) {
           <div class="set-num">${sIdx + 1}</div>
           <input type="number" inputmode="decimal" placeholder="${acc.bodyweight ? "BW" : state.weightUnit}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="weight" value="${toDisplayWeight(s.weight)}">
           <input type="number" inputmode="numeric" placeholder="${target}${acc.unit === "sec" ? " sec" : cfg.perSide ? "/side" : " reps"}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="reps" value="${s.reps ?? ""}">
-          <button class="btn ${reps ? "" : "secondary"}" data-action="accLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}${acc.unit === "sec" ? "s" : ""}</button>
+          <button class="btn ${reps ? "" : "secondary"} ${justLogged === `${exIdx}-${sIdx}` ? "just-logged" : ""}" data-action="accLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}${acc.unit === "sec" ? "s" : ""}</button>
           <button class="remove-set" data-action="removeSet" data-ex="${exIdx}" data-set="${sIdx}">✕</button>
         </div>
         ${ex.barbell && s.weight ? `<div data-plate-for="${exIdx}-${sIdx}">${renderPlateCalc(s.weight)}</div>` : ""}`;
@@ -3023,7 +3052,7 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
           <input type="number" inputmode="decimal" placeholder="${weightPlaceholder}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="weight" value="${toDisplayWeight(st.weight)}">
           ${sessionView && cfg.kind !== "bodyweight" ? `<button class="step-btn" data-action="stepWeight" data-ex="${exIdx}" data-set="${sIdx}" data-dir="1" data-step="${blockLoadStep(cfg)}" aria-label="More weight">+</button></div>` : ""}
           <input type="number" inputmode="numeric" placeholder="${target}${sessionView ? "" : cfg.perSide ? "/side" : " reps"}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="reps" value="${st.reps ?? ""}">
-          <button class="btn ${reps ? "" : "secondary"}" data-action="blockLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}</button>
+          <button class="btn ${reps ? "" : "secondary"} ${justLogged === `${exIdx}-${sIdx}` ? "just-logged" : ""}" data-action="blockLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}</button>
           <button class="remove-set" data-action="removeSet" data-ex="${exIdx}" data-set="${sIdx}">✕</button>
         </div>
         ${cfg.kind === "barbell" && sIdx === 0 ? `<div data-plate-for="${exIdx}-0">${renderPlateCalc(st.weight)}</div>` : ""}`;
@@ -4866,12 +4895,14 @@ function beep(freq, duration, volume = 0.25, wave = "sine") {
 }
 
 async function requestWakeLock() {
+  if (wakeLockSentinel && !wakeLockSentinel.released) return; // one lock, shared by timers and workout mode
   try {
     if ("wakeLock" in navigator) wakeLockSentinel = await navigator.wakeLock.request("screen");
   } catch (e) { /* not supported / denied — fail silently */ }
 }
 
-function releaseWakeLock() {
+function releaseWakeLock(force) {
+  if (!force && sessionView && !sessionView.summary) return; // workout mode keeps the screen on throughout
   if (wakeLockSentinel) {
     wakeLockSentinel.release().catch(() => {});
     wakeLockSentinel = null;
@@ -5032,6 +5063,16 @@ function renderRestDock() {
     dock.hidden = false;
   }
   document.getElementById("rest-timer-clock").textContent = formatMMSS(restTimerRemaining);
+  let upNext = document.getElementById("rest-up-next");
+  if (!upNext) {
+    upNext = document.createElement("div");
+    upNext.id = "rest-up-next";
+    upNext.className = "rest-up-next";
+    dock.appendChild(upNext);
+  }
+  const nxt = sessionView && !sessionView.summary ? nextSetUp(state.days[sessionView.dateKey]) : null;
+  upNext.textContent = nxt ? `Up next: ${nxt}` : "";
+  upNext.hidden = !nxt;
   const pct = restTimerTotal ? Math.max(0, Math.min(1, restTimerRemaining / restTimerTotal)) : 0;
   document.getElementById("rest-dock-fill").style.width = `${pct * 100}%`;
 }
@@ -5495,6 +5536,7 @@ document.addEventListener("visibilitychange", () => {
   if (coreStopwatchIntervalId) { resyncCoreStopwatch(); needsRender = true; }
   if (timerIntervalId) { advanceTimerToNow(); needsRender = true; }
   if (workoutTimerIntervalId) needsRender = true;
+  if (sessionView && !sessionView.summary && currentTab === "today") needsRender = true; // re-takes the screen lock iOS dropped while hidden
   if (needsRender) render();
 });
 
@@ -5517,6 +5559,31 @@ document.getElementById("rest-dock").addEventListener("click", e => {
   else skipRestTimer();
 });
 document.addEventListener("touchend", unlockAudio, true);
+
+// Workout mode: swipe left / right between pages. Only a clearly sideways swipe that didn't
+// start on a field or button counts, so scrolling and typing are never hijacked.
+(() => {
+  let sx = 0, sy = 0, st = 0, ok = false;
+  const root = document.getElementById("view-root");
+  root.addEventListener("touchstart", e => {
+    ok = !!(sessionView && !sessionView.summary && e.touches.length === 1 && !e.target.closest("input, textarea, select, button, a, label, .session-pills"));
+    if (!ok) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  root.addEventListener("touchend", e => {
+    if (!ok || !sessionView) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - st > 700) return;
+    const pages = sessionPages(state.days[sessionView.dateKey]);
+    const next = (sessionView.page || 0) + (dx < 0 ? 1 : -1);
+    if (next < 0 || next >= pages.length) return;
+    sessionView.page = next;
+    saveSessionView();
+    swapExerciseIndex = null;
+    render(); window.scrollTo(0, 0);
+  }, { passive: true });
+})();
 
 // On #app, not #view-root, so the session's Back / Next in the bottom bar goes through it too.
 document.getElementById("app").addEventListener("click", e => {
@@ -5950,6 +6017,7 @@ document.getElementById("app").addEventListener("click", e => {
     const set = ex.sets[Number(el.dataset.set)];
     const wasDone = Number(set.reps) > 0;
     set.reps = wasDone ? "" : (Number(set.target) || (cfg.kind === "hangboard" ? BLOCK_REPEATERS.reps : isCardioKind(cfg.kind) ? cfg.rounds : cfg.reps[1]));
+    if (!wasDone) setLoggedFeedback(`${el.dataset.ex}-${el.dataset.set}`);
     day.workout.routinePinned = true;
     saveState();
     if (!wasDone) startRestTimer(blockRestAfter(day, exIdx, cfg));
@@ -6035,6 +6103,7 @@ document.getElementById("app").addEventListener("click", e => {
     const target = Number(set.target) || (cfg ? cfg.accessory.reps : 0);
     const wasDone = Number(set.reps) > 0;
     set.reps = wasDone ? "" : target;
+    if (!wasDone) setLoggedFeedback(`${el.dataset.ex}-${el.dataset.set}`);
     saveState();
     if (!wasDone) startRestTimer(ACCESSORY_REST_SECONDS);
     render(); return;
