@@ -1,4 +1,4 @@
-const CACHE_NAME = "ledge-shell-v15";
+const CACHE_NAME = "ledge-shell-v18";
 const SHELL_FILES = [
   "./",
   "./index.html",

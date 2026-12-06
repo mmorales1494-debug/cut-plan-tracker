@@ -804,6 +804,8 @@ function setLoggedFeedback(key) {
   setTimeout(() => { if (justLogged === key) justLogged = null; }, 900);
 } // Back / Next, rendered into the bottom bar so it stacks with the rest timer
 let progressGoalOpen = false;
+let settingsPage = null;
+let climbPage = "session"; // Climb tab: session | timer | progress // null = the Settings menu, else a section title
 let workoutsPage = "program"; // Workouts tab: program | history | lifts | routines
 let programOpen = null; // routine id expanded on the Program page
 let liftOpen = null; // lift name expanded on the Lifts page
@@ -1010,7 +1012,7 @@ function renderPullSuggestion(day) {
   if (daysSinceFingerLoad() < FINGER_RECOVERY_DAYS) return "";
   return `
     <div class="card">
-      <h2>Climbing Strength</h2>
+      <h2>Climbing strength</h2>
       <div class="meal-item-macro">Good day to tack on some pulling work: 3-5 sets of weighted pull-ups (bar), or 3×8-10 cable rows/lat pulldowns — bar/machine grips only, skip the block so fingers stay recovered.</div>
       <div class="meal-item-macro" style="margin-top:8px;">Balance it out: a few sets of push-ups, tricep pushdowns, or band external rotations — climbers tend to overdevelop pull vs. push, and that imbalance is what drives elbow tendinopathy.</div>
     </div>
@@ -1453,6 +1455,8 @@ function shortExerciseName(name) {
   return name.replace(/\s*\(.*?\)\s*/g, "").replace("Dumbbell", "DB").replace("Overhead Cable Triceps Extension", "Overhead Triceps").replace("Steady Cardio Circuit", "Circuit");
 }
 
+function nutritionOn() { return state.trackNutrition !== false; }
+
 // "2 of 5 done" for the checklist header — daily items checked today; one-time items vanish once done.
 function checklistSummary(day) {
   const items = state.checklistItems || [];
@@ -1668,11 +1672,11 @@ function renderToday(day) {
       `}
     </div>
 
-    ${nutritionCard}
+    ${nutritionOn() ? nutritionCard : ""}
 
-    ${renderMealSwipeCard(day)}
+    ${nutritionOn() ? renderMealSwipeCard(day) : ""}
 
-    <div class="card">
+    ${nutritionOn() ? `    <div class="card">
       ${collapsibleCardHeader("water", "Water")}
       ${state.collapsedCards.water ? "" : `
       <div class="meal-item-macro" style="margin-top:10px;">Plain water (and other zero/near-zero-calorie fluids like black coffee or tea) only — juice, shakes, milk, soda, and alcohol are already tracked in your meal log, so they don't need to be counted here too.</div>
@@ -1698,7 +1702,7 @@ function renderToday(day) {
       </div>
       <div class="meal-item-macro" style="margin-top:6px;">target ${waterEntryUnit === "ml" ? `${Math.round(waterTargetOzMin * ML_PER_OZ)}${waterTargetOzMin === waterTargetOzMax ? "" : `-${Math.round(waterTargetOzMax * ML_PER_OZ)}`} ml` : `${waterTargetOzMin}${waterTargetOzMin === waterTargetOzMax ? "" : `-${waterTargetOzMax}`} oz`}${day.workout.type === "boulder" ? " (bumped for bouldering)" : ""}</div>
       `}
-    </div>
+    </div>` : ""}
 
     <div class="card">
       ${collapsibleCardHeader("steps", "Steps")}
@@ -3738,7 +3742,7 @@ function renderGoalCard() {
     const sex = goalFormSex || d.sex || "male";
     return `
       <div class="card">
-        <h2>Weight Goal</h2>
+        <h2>Calorie & weight goal</h2>
         <div class="toggle-pill">
           <button data-action="setGoalSex" data-sex="male" class="${sex === "male" ? "active" : ""}">Male</button>
           <button data-action="setGoalSex" data-sex="female" class="${sex === "female" ? "active" : ""}">Female</button>
@@ -4025,15 +4029,45 @@ function renderProgressShell() {
   `;
 }
 
+// Settings: a short menu, each section on its own page.
+const SETTINGS_SUBS = {
+  "Appearance": "Dark, light or automatic",
+  "Nutrition": "Track food and water, daily targets",
+  "Weekly schedule": "Which days are lifting, cardio or rest",
+  "Lifting": "Units, rest times, the rest alarm",
+  "Where you train": "Home, Work, Mesa Rim — gear and dumbbells",
+  "Plates": "The plates you own, for the plate math",
+  "Backup": "Export and import your data",
+  "Storage": "How much space Ledge is using",
+};
 function renderSettings() {
+  const cards = renderSettingsCards().split(/\n    (?=<div class="card">)/).filter(c => c.includes('<div class="card">'));
+  const sections = cards.map(html => ({ title: ((html.match(/<h2>(.*?)<\/h2>/) || [])[1] || "").trim(), html }));
+  const open = sections.find(x => x.title === settingsPage);
+  if (open) return `<button class="back-link" data-action="settingsPage" data-page="">‹ Settings</button>${open.html}`;
   return `
-    <button class="btn secondary" data-action="backFromSettings" style="margin-bottom:12px;">← Back</button>
+    <button class="back-link" data-action="backFromSettings">‹ Back</button>
+    <div class="card list-card">${sections.map(x => `
+      <button class="list-row" data-action="settingsPage" data-page="${x.title}">
+        <span><strong>${x.title}</strong><span class="list-sub">${SETTINGS_SUBS[x.title] || ""}</span></span>${CHEVRON_SVG}
+      </button>`).join("")}
+    </div>`;
+}
+
+function renderSettingsCards() {
+  return `
     <div class="card">
       <h2>Appearance</h2>
       <div class="toggle-pill">
         <button data-action="setTheme" data-theme="dark" class="${state.theme === "dark" ? "active" : ""}">Dark</button>
         <button data-action="setTheme" data-theme="light" class="${state.theme === "light" ? "active" : ""}">Light</button>
       </div>
+    </div>
+    <div class="card">
+      <h2>Nutrition</h2>
+      <label class="check-row"><input type="checkbox" data-action="toggleNutrition" ${nutritionOn() ? "checked" : ""}><span>Track food and water</span></label>
+      <div class="meal-item-macro" style="margin-top:6px;">Off hides the nutrition rings, meals and water on Today — nothing logged is deleted, and turning it back on brings it all back.</div>
+      <div class="meal-item-macro" style="margin-top:10px;">Targets: ${state.targets.calRest.toLocaleString()} cal rest days · ${state.targets.calTrain.toLocaleString()} training days · ${state.targets.protein} g protein · ${state.targets.fat} g fat · carbs fill the rest.</div>
     </div>
     <div class="card">
       <h2>Weekly schedule</h2>
@@ -4278,7 +4312,7 @@ function renderWeeklyReportCard() {
   const r = weeklyReportCard();
   return `
     <div class="card">
-      <h2>This Week</h2>
+      <h2>This week</h2>
       <div class="meal-item-macro">${r.totalClimbs} climb${r.totalClimbs === 1 ? "" : "s"}${r.hardestGrade ? ` — hardest ${r.hardestGrade}` : ""}</div>
       <div class="meal-item-macro">${r.trainedCount}/${r.scheduledCount} scheduled days trained</div>
       ${r.avgRating != null ? `<div class="meal-item-macro">Avg session rating: ${r.avgRating}/5</div>` : ""}
@@ -4350,7 +4384,7 @@ function renderMaxHangTestCard(day) {
   const chart = history.length > 1 ? lineChartSVG([history.map(h => ({ x: h.dateKey, y: h.addedWeightLb }))], ["#8fb4d9"]) : "";
   return `
     <div class="card">
-      <h2>Max Hang Test</h2>
+      <h2>Max hang test</h2>
       <div class="meal-item-macro" style="margin-bottom:8px;">Same edge every time — heaviest added (or lightest assisted) weight you can hold for the target time. Test every few weeks, not every session.</div>
       <div class="two-col">
         <div class="field"><label>Edge (mm)</label><input type="number" inputmode="numeric" data-action="setMaxHangField" data-field="edgeMM" value="${test?.edgeMM ?? 20}"></div>
@@ -4370,7 +4404,7 @@ function renderGradePyramid() {
   const streaks = climbingStreaks();
   const streakLine = `<div class="meal-item-macro" style="margin-top:4px;">Streak: ${streaks.current} current · ${streaks.longest} longest</div>`;
   if (!all.length) {
-    return `<div class="card"><h2>Grade Pyramid</h2><div class="empty-state">No climbs logged yet</div>${typeBalanceLine}${streakLine}</div>`;
+    return `<div class="card"><h2>Grade pyramid</h2><div class="empty-state">No climbs logged yet</div>${typeBalanceLine}${streakLine}</div>`;
   }
   const best = hardestSend();
   const bestIdx = CLIMBING_GRADES.indexOf(best.grade);
@@ -4379,7 +4413,7 @@ function renderGradePyramid() {
   const visible = counts.filter(c => c.idx <= bestIdx).slice().reverse();
   return `
     <div class="card">
-      <h2>Grade Pyramid</h2>
+      <h2>Grade pyramid</h2>
       <div class="meal-item-macro" style="margin-bottom:10px;">Hardest send: <strong style="color:var(--text);">${best.grade}</strong> (${niceDate(best.dateKey)})</div>
       ${visible.map(c => `
         <div class="pyramid-row">
@@ -5476,10 +5510,13 @@ function renderClimbing() {
     ? "No finger sessions logged yet."
     : `Last finger session: ${fingerDaysSince} day${fingerDaysSince === 1 ? "" : "s"} ago.`;
 
-  return `
-    ${renderHangboardSessionCard(day)}
+  const climbTabs = [["session", "Session"], ["timer", "Timer"], ["progress", "Progress"]];
+  const climbSeg = `<div class="seg">${climbTabs.map(([id, label]) => `<button class="${climbPage === id ? "active" : ""}" data-action="climbPage" data-page="${id}">${label}</button>`).join("")}</div>`;
+  if (climbPage === "session") return climbSeg + renderHangboardSessionCard(day) + `<div class="meal-item-macro" style="margin:0 4px;">${fingerRecoveryNote}</div>`;
+  if (climbPage === "progress") return climbSeg + renderWeeklyReportCard() + renderGradePyramid() + renderClimbingProgressChart();
+  return climbSeg + `
     <div class="card">
-      <h2>Hangboard Timer</h2>
+      <h2>Hangboard timer</h2>
       <div class="meal-item-macro" style="margin-bottom:10px;">${fingerRecoveryNote}</div>
       ${modeSwitcher}
       ${presetList}
@@ -5499,9 +5536,6 @@ function renderClimbing() {
       </div>
     </div>
     ${renderMaxHangTestCard(day)}
-    ${renderWeeklyReportCard()}
-    ${renderGradePyramid()}
-    ${renderClimbingProgressChart()}
   `;
 }
 
@@ -5600,7 +5634,10 @@ document.getElementById("app").addEventListener("click", e => {
     }, 300);
     return;
   }
+  if (action === "climbPage") { climbPage = el.dataset.page; render(); window.scrollTo(0, 0); return; }
+  if (action === "settingsPage") { settingsPage = el.dataset.page || null; render(); window.scrollTo(0, 0); return; }
   if (action === "backFromSettings") {
+    settingsPage = null;
     currentTab = tabBeforeSettings;
     render(); return;
   }
@@ -6706,6 +6743,7 @@ document.getElementById("view-root").addEventListener("change", e => {
     state.restTimes = { ...restTimes(), [el.dataset.kind]: Math.round(minutes * 60) };
     saveState(); return;
   }
+  if (action === "toggleNutrition") { state.trackNutrition = el.checked; saveState(); return; }
   if (action === "libraryGymOnly") { libraryGymOnly = el.checked; libraryLimit = 50; render(); return; }
   if (action === "setDumbbellRack") {
     if (el.value === "" || !(Number(el.value) > 0)) return;
