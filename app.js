@@ -785,6 +785,11 @@ let quickAddCoreOpen = false;
 let sessionView = loadSessionView(); // { dateKey, page, summary } while the full-screen workout is open
 let sessionClockId = null;
 let sessionNavHtml = ""; // Back / Next, rendered into the bottom bar so it stacks with the rest timer
+let workoutsPage = "program"; // Workouts tab: program | history | lifts | routines
+let programOpen = null; // routine id expanded on the Program page
+let liftOpen = null; // lift name expanded on the Lifts page
+let liftFilter = "";
+let historyLimit = 30;
 let swapExerciseIndex = null; // index in day.workout.exercises currently showing the swap picker, or null
 let foodPickerOpen = false;
 let goalFormOpen = false;
@@ -3111,7 +3116,7 @@ function collectExerciseHistory(name) {
     let topWeight = 0, topSet = null;
     for (const s of sets) {
       const w = Number(s.weight) || 0;
-      if (w >= topWeight) { topWeight = w; topSet = s; }
+      if (w > topWeight || (w === topWeight && (!topSet || (Number(s.reps) || 0) > (Number(topSet.reps) || 0)))) { topWeight = w; topSet = s; }
     }
     if (topSet) rows.push({ dateKey, weight: Number(topSet.weight) || 0, reps: Number(topSet.reps) || 0, sets: sets.length });
   }
@@ -3398,7 +3403,7 @@ function renderExerciseProgressionCard(name) {
   return `
     <div class="card" data-exercise-name="${name.toLowerCase()}">
       <h3>${name}</h3>
-      ${chart ? `<div class="meal-item-macro" style="margin-bottom:4px;">Top set (teal) vs. estimated 1RM (orange)${latest1RM != null ? ` — currently ~${formatKgLb(latest1RM)}` : ""}</div><div class="chart-wrap">${chart}</div>` : ""}
+      ${chart ? `<div class="meal-item-macro" style="margin-bottom:4px;">Top set (blue) vs. estimated 1RM (orange)${latest1RM != null ? ` — currently ~${formatKgLb(latest1RM)}` : ""}</div><div class="chart-wrap">${chart}</div>` : ""}
       ${recent.length ? `
         <table class="hist-table">
           <tr><th>Date</th><th>Top set</th><th>Sets</th></tr>
@@ -3458,18 +3463,99 @@ function renderWorkouts() {
     </table>
   ` : `<div class="empty-state">No cardio sessions logged yet</div>`;
 
+  if (workoutsPage === "routines") {
+    return `
+      <button class="back-link" data-action="workoutsPage" data-page="program">‹ Program</button>
+      ${renderRoutineManager()}
+      ${renderUpcomingSchedule(14)}`;
+  }
+  const tabs = [["program", "Program"], ["history", "History"], ["lifts", "Lifts"]];
+  const seg = `<div class="seg">${tabs.map(([id, label]) => `<button class="${workoutsPage === id ? "active" : ""}" data-action="workoutsPage" data-page="${id}">${label}</button>`).join("")}</div>`;
+  if (workoutsPage === "history") return seg + renderSessionHistory() + `<div class="card"><h2>Run / boulder log</h2>${cardioTable}</div>`;
+  if (workoutsPage === "lifts") return seg + renderLiftList() + renderTonnageChart();
+  return seg + renderDeloadReminder() + renderBlockProgramCard() + renderProgramSessions() + `
+    <button class="list-row" data-action="workoutsPage" data-page="routines">
+      <span><strong>Edit routines & exercises</strong><span class="list-sub">Sets, reps, jumps per session, StrongLifts and Accessory Day, the weekly schedule</span></span>${CHEVRON_SVG}
+    </button>`;
+}
+
+// The active program's sessions, each opening to its exercises.
+function renderProgramSessions() {
+  const pool = routinePool();
+  if (!pool.length) return "";
+  const next = nextRoutineFor(addDays(formatDateKey(new Date()), 1));
+  return `<div class="card list-card"><h2 style="padding:0 2px;">Sessions</h2>${pool.map(r => {
+    const exs = routineExercisesForDay(r);
+    const open = programOpen === r.id;
+    return `
+      <button class="list-row ${open ? "open" : ""}" data-action="toggleProgramSession" data-id="${r.id}">
+        <span><strong>${r.name}</strong>${next && next.id === r.id ? ` <span class="next-badge">Next</span>` : ""}<span class="list-sub">${exs.length} exercise${exs.length === 1 ? "" : "s"} · about ${estimateRoutineMinutes(r)} min</span></span>${CHEVRON_SVG}
+      </button>
+      ${open ? `<div class="program-exercises">${exs.map(e => {
+        const cfg = isBlock(r) ? blockConfig(r, e.name) : null;
+        const scheme = cfg ? (isCardioKind(cfg.kind) ? blockSchemeLabel(cfg, {}) : `${cfg.sets}×${cfg.reps[0] === cfg.reps[1] ? cfg.reps[0] : `${cfg.reps[0]}–${cfg.reps[1]}`}`) : "";
+        return `<div class="program-ex"><span>${e.name}${cfg && cfg.superset ? ` <span class="recurring-tag">superset ${cfg.superset}</span>` : ""}${cfg && cfg.swapFor ? ` <span class="recurring-tag">for ${cfg.swapFor}</span>` : ""}</span><span class="list-sub">${scheme}</span></div>`;
+      }).join("")}</div>` : ""}`;
+  }).join("")}</div>`;
+}
+
+// Every session, newest first — tap one to open that day.
+function renderSessionHistory() {
+  const rows = Object.entries(state.days)
+    .filter(([, d]) => d.workout && d.workout.type === "resistance" && dayHasLoggedSets(d))
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, historyLimit);
+  if (!rows.length) return `<div class="card"><div class="empty-state">No sessions logged yet</div></div>`;
+  return `<div class="card list-card"><h2 style="padding:0 2px;">Sessions</h2>${rows.map(([k, d]) => {
+    const r = routineForDay(d);
+    const exs = d.workout.exercises.filter(e => loggedSets(e).length);
+    const sets = exs.reduce((n, e) => n + loggedSets(e).length, 0);
+    return `<button class="list-row" data-action="openDay" data-date="${k}">
+      <span><strong>${r && r.name ? r.name : "Workout"}</strong><span class="list-sub">${niceDate(k)} · ${exs.length} exercise${exs.length === 1 ? "" : "s"} · ${sets} sets${d.workout.durationMinutes ? ` · ${Math.round(d.workout.durationMinutes)} min` : ""}</span></span>${CHEVRON_SVG}
+    </button>`;
+  }).join("")}
+  ${rows.length === historyLimit ? `<button class="text-link" data-action="historyMore">Show more</button>` : ""}</div>`;
+}
+
+function sparklineSVG(values) {
+  if (values.length < 2) return "";
+  const w = 72, h = 26, min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1) * w).toFixed(1)},${(h - 3 - (v - min) / span * (h - 6)).toFixed(1)}`).join(" ");
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+// Every lift you've logged, the current program's first: latest top set, estimated 1RM and a
+// sparkline of it; tap for the chart and history.
+function renderLiftList() {
+  const programNames = [];
+  routinePool().forEach(r => routineExercisesForDay(r).forEach(e => { if (!programNames.includes(e.name)) programNames.push(e.name); }));
+  const lastDone = {};
+  for (const [k, d] of Object.entries(state.days)) {
+    if (!d.workout || d.workout.type !== "resistance") continue;
+    for (const ex of d.workout.exercises) if (loggedSets(ex).length && (!lastDone[ex.name] || k > lastDone[ex.name])) lastDone[ex.name] = k;
+  }
+  const names = Object.keys(lastDone).sort((a, b) => {
+    const pa = programNames.indexOf(a), pb = programNames.indexOf(b);
+    if (pa !== -1 || pb !== -1) return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb);
+    return lastDone[b].localeCompare(lastDone[a]);
+  });
+  const query = liftFilter.toLowerCase();
+  const shown = names.filter(n => !query || n.toLowerCase().includes(query));
   return `
-    ${renderUpcomingSchedule(14)}
-    ${renderDeloadReminder()}
-    ${renderRoutineManager()}
-    <div class="card">
-      <h2>Resistance progression</h2>
-      <input type="text" placeholder="Filter exercises…" data-action="filterExerciseList">
-    </div>
-    ${renderResistanceProgression()}
-    ${renderTonnageChart()}
-    <div class="card"><h2>Run / boulder log</h2>${cardioTable}</div>
-  `;
+    <input type="text" class="search-input" placeholder="Search lifts…" data-action="filterLifts" value="${liftFilter}">
+    <div class="card list-card">${shown.length ? shown.map(name => {
+      const rows = collectExerciseHistory(name);
+      const e1 = rows.map(r => estimated1RM(r.weight, r.reps));
+      const last = rows[rows.length - 1];
+      const open = liftOpen === name;
+      const trend = e1.length > 1 ? e1[e1.length - 1] - e1[Math.max(0, e1.length - 4)] : 0;
+      return `
+        <button class="list-row lift-row ${open ? "open" : ""}" data-action="toggleLift" data-name="${name}">
+          <span><strong>${name}</strong><span class="list-sub">${last.weight ? `${toDisplayWeight(last.weight)} ${state.weightUnit}` : "bodyweight"} × ${last.reps} · ${niceDate(last.dateKey)}${programNames.includes(name) ? "" : " · not in the program"}</span></span>
+          <span class="lift-right ${trend > 0 ? "up" : ""}">${sparklineSVG(e1)}${CHEVRON_SVG}</span>
+        </button>
+        ${open ? renderExerciseProgressionCard(name) : ""}`;
+    }).join("") : `<div class="empty-state">No lifts${query ? " match" : " logged yet"}</div>`}</div>`;
 }
 
 // ---------- Progress tab ----------
@@ -5233,6 +5319,14 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "workoutsPage") { workoutsPage = el.dataset.page; render(); window.scrollTo(0, 0); return; }
+  if (action === "toggleProgramSession") { programOpen = programOpen === el.dataset.id ? null : el.dataset.id; render(); return; }
+  if (action === "toggleLift") { liftOpen = liftOpen === el.dataset.name ? null : el.dataset.name; render(); return; }
+  if (action === "historyMore") { historyLimit += 30; render(); return; }
+  if (action === "openDay") {
+    viewDate = el.dataset.date; currentTab = "today";
+    render(); window.scrollTo(0, 0); return;
+  }
   if (action === "setGym") {
     if (state.activeGymId === el.dataset.gym) return;
     state.activeGymId = el.dataset.gym;
@@ -6042,6 +6136,14 @@ document.getElementById("view-root").addEventListener("input", e => {
   if (action === "setWaterOz") { day.water.oz = el.value === "" ? 0 : Number(el.value); saveState(); return; }
   if (action === "setNotes") { day.notes = el.value; saveState(); return; }
   if (action === "setExerciseNote") { state.exerciseNotes[el.dataset.name] = el.value; saveState(); return; }
+  if (action === "filterLifts") {
+    liftFilter = el.value;
+    const pos = el.selectionStart;
+    render();
+    const again = document.querySelector('[data-action="filterLifts"]');
+    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    return;
+  }
   if (action === "filterExerciseList") {
     const query = el.value.toLowerCase();
     document.querySelectorAll("[data-exercise-name]").forEach(card => {
