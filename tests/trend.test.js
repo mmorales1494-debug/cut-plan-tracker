@@ -1,0 +1,20 @@
+// Weight trend: the 7-day average is 7 calendar days, so old readings across a gap don't leak in.
+const ctx = require("./harness.js");
+let pass = 0, fail = 0;
+function eq(actual, expected, label) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (ok) { pass++; } else { fail++; console.log(`FAIL ${label}\n  expected ${JSON.stringify(expected)}\n  actual   ${JSON.stringify(actual)}`); }
+}
+const series = [
+  { x: "2026-09-02", y: 164.4 }, { x: "2026-09-04", y: 163.6 }, { x: "2026-09-08", y: 166 }, { x: "2026-09-19", y: 163 },
+  { x: "2026-11-30", y: 172.2 }, { x: "2026-12-01", y: 174.8 },
+];
+const avg = ctx.rollingAverageSeries(series, 7);
+eq(avg[avg.length - 1].y, 173.5, "Dec 1: only Nov 30 + Dec 1, not September");
+eq(Math.round(avg[2].y * 10) / 10, 164.7, "Sep 8: Sep 2, 4, 8");
+eq(ctx.trendRatePerWeek(avg.slice(-2)), null, "no rate from one day");
+eq(ctx.trendRatePerWeek(avg), null, "no rate across a two-month gap");
+const steady = Array.from({ length: 15 }, (_, i) => ({ x: `2026-12-${String(i + 1).padStart(2, "0")}`, y: 174 + i * 0.1 }));
+eq(Math.round(ctx.trendRatePerWeek(ctx.rollingAverageSeries(steady, 7)) * 10) / 10, 0.7, "steady 0.1/day gain reads as +0.7 lb/wk");
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

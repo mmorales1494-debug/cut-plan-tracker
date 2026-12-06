@@ -4178,11 +4178,13 @@ function goalPaceStatus() {
   return { actual, expected: Math.round(expected * 10) / 10, aheadBy: Math.round(aheadBy * 10) / 10 };
 }
 
-function rollingAverageSeries(series, windowSize) {
+// Trailing average over the last windowDays calendar days (not the last N entries): after a
+// gap in logging, readings from months ago must not leak into this week's average.
+function rollingAverageSeries(series, windowDays) {
   const out = [];
   for (let i = 0; i < series.length; i++) {
-    const start = Math.max(0, i - windowSize + 1);
-    const slice = series.slice(start, i + 1);
+    const end = Date.parse(series[i].x);
+    const slice = series.slice(0, i + 1).filter(p => (end - Date.parse(p.x)) / 86400000 < windowDays);
     const avg = slice.reduce((s, p) => s + p.y, 0) / slice.length;
     out.push({ x: series[i].x, y: avg });
   }
@@ -4202,7 +4204,9 @@ function trendRatePerWeek(avgSeries) {
     if ((lastDate - Date.parse(avgSeries[i].x)) / 86400000 >= 7) { ref = avgSeries[i]; break; }
   }
   const days = (lastDate - Date.parse(ref.x)) / 86400000;
-  if (days < 1) return null;
+  if (days < 5) return null; // a couple of days apart is water, not a trend
+  // Only the stretch since the last long gap counts: a jump across weeks of no logging isn't a rate.
+  if (avgSeries.some((p, i) => i > 0 && p.x > ref.x && p.x <= last.x && (Date.parse(p.x) - Date.parse(avgSeries[i - 1].x)) / 86400000 > 14)) return null;
   return ((last.y - ref.y) / days) * 7;
 }
 
