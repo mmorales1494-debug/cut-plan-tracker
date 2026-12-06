@@ -37,5 +37,16 @@ const inc = ctx.keyLiftStats().find(l => l.name === "Incline Dumbbell Press");
 eq(inc.change, null, "no change reported across a 2+ month gap");
 eq(ctx.weekStreak() >= 1, true, "this week's session starts a streak");
 
+// ---- maintenance targets ----
+const cut = { meta: {}, days: {}, customItems: {}, checklistItems: [], weightUnit: "lb", slLayoutVersion: 12,
+  targets: { calRest: 1900, calTrain: 2100, protein: 170, fat: 62, carbs: 190, fiber: 30, waterBottlesMin: 2, waterBottlesMax: 2 } };
+ctx.localStorage.setItem("cutPlanState", JSON.stringify(cut));
+const t = ctx.loadState().targets;
+eq([t.calRest, t.calTrain, t.protein, t.fat, t.fiber], [2500, 2800, 170, 75, 30], "cut targets move to maintenance");
+ctx.localStorage.setItem("cutPlanState", JSON.stringify({ ...cut, targets: { ...cut.targets, calRest: 2300, calTrain: 2600 } }));
+eq(ctx.loadState().targets.calRest, 2300, "targets set by hand are left alone");
+run(`state.goal = null; state.targets = { ...DEFAULT_TARGETS }`);
+eq([ctx.macroTargetsFor({}, 2500).carbs, ctx.macroTargetsFor({}, 2800).carbs], [286, 361], "carbs fill the rest: 286 g rest day, 361 g training day");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

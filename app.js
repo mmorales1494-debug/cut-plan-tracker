@@ -251,6 +251,15 @@ function loadState() {
         });
         parsed.slLayoutVersion = 12;
       }
+      // Layout v13: the cut is over — targets still on the cut's 1,900 / 2,100 move to
+      // maintenance (2,500 rest / 2,800 training, fat up to 75 g). Targets set by hand stay.
+      if (parsed.slLayoutVersion < 13) {
+        const t = parsed.targets || {};
+        if (Number(t.calRest) === 1900 && Number(t.calTrain) === 2100) {
+          parsed.targets = { ...t, calRest: DEFAULT_TARGETS.calRest, calTrain: DEFAULT_TARGETS.calTrain, fat: DEFAULT_TARGETS.fat, carbs: DEFAULT_TARGETS.carbs };
+        }
+        parsed.slLayoutVersion = 13;
+      }
       if (parsed.slShortSessions === undefined) parsed.slShortSessions = true;
       if (!parsed.restTimes) parsed.restTimes = { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS };
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
@@ -356,7 +365,7 @@ function loadState() {
     weightUnit: "kg",
     routines: [defaultRoutine()],
     nextRoutineIndex: 0,
-    slLayoutVersion: 12,
+    slLayoutVersion: 13,
     slShortSessions: true,
     restTimes: { ...STRONGLIFTS_REST, warmup: WARMUP_REST_SECONDS },
     liftingOnly: false,
@@ -4416,7 +4425,13 @@ function calorieTargetFor(day) {
 // target when a goal is set; otherwise falls back to the manual state.targets grams.
 function macroTargetsFor(day, calTarget) {
   const goal = state.goal;
-  if (!goal) return { protein: state.targets.protein, fat: state.targets.fat, carbs: state.targets.carbs };
+  if (!goal) {
+    // No goal: protein and fat as set; carbs fill the rest of the day's calories, so they're
+    // higher on training days than rest days.
+    const { protein, fat } = state.targets;
+    const carbs = calTarget ? Math.max(0, Math.round((calTarget - protein * 4 - fat * 9) / 4)) : state.targets.carbs;
+    return { protein, fat, carbs };
+  }
   const weight = latestKnownWeight() ?? goal.startWeight;
   const protein = Math.round(weight * PROTEIN_PER_LB_GOAL);
   const fat = Math.round(weight * FAT_PER_LB_GOAL);

@@ -4,12 +4,15 @@
 // Anchor date for the "Day N" counter — an ongoing lifestyle app, no fixed end date.
 const PLAN_START = "2026-07-17";
 
+// Maintenance at ~174 lb with 5 sessions a week (3 lifting, 2 cardio): about 15 kcal/lb on
+// average — a little under on rest days, a little over on training days. Carbs fill whatever
+// protein and fat leave, so they rise on training days.
 const DEFAULT_TARGETS = {
-  calRest: 1900,
-  calTrain: 2100,
+  calRest: 2500,
+  calTrain: 2800,
   protein: 170,
-  fat: 62,
-  carbs: 190,
+  fat: 75,
+  carbs: 290,
   fiber: 30,
   waterBottlesMin: 2,
   waterBottlesMax: 2,

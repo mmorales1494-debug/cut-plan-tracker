@@ -16,7 +16,7 @@ ctx.activateProgram("stronglifts"); // v6 switches program users to the home blo
 const acc = S.routines.find(r => r.accessoryDay);
 eq(!!acc, true, "program users get an Accessory Day");
 eq(acc.exercises.map(e => e.name), ["One-Arm Dumbbell Row", "Bulgarian Split Squat", "Back Extension", "Lying Dumbbell Leg Curl", "Farmer Carry", "Hanging Leg Raise"], "template order");
-eq(S.slLayoutVersion, 12, "version stamped");
+eq(S.slLayoutVersion, 13, "version stamped");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify(S));
 eq(ctx.loadState().routines.filter(r => r.accessoryDay).length, 1, "not added twice");
 ctx.localStorage.setItem("cutPlanState", JSON.stringify({ ...base, routines: [{ id: "routine_1", name: "Full Body", active: true, exercises: [] }] }));
