@@ -1307,3 +1307,13 @@ body.session-mode #view-root { padding-top: 0; }
 .muscle-fill.over { background: var(--warn); }
 label.btn { display: block; text-align: center; cursor: pointer; border-radius: var(--radius-sm); padding: 12px 16px; font-size: 15px; font-weight: 650; }
 label.btn.secondary { background: var(--surface-2); color: var(--text); }
+
+/* Exercise library */
+.chip-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 10px; padding-bottom: 2px; }
+.chip-row::-webkit-scrollbar { display: none; }
+.chip-row .gym-chip { flex: 0 0 auto; }
+.library-detail { padding: 4px 4px 14px; border-bottom: 1px solid var(--border); }
+.lib-muscles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.next-chip.dim { color: var(--text-dim); }
+.lib-steps { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; color: var(--text); }
+.lib-steps li { margin-bottom: 6px; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "ledge-shell-v14";
+const CACHE_NAME = "ledge-shell-v15";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const SHELL_FILES = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-180.png",
+  "./library.json", // exercise library text (~100 KB gzipped), so it works offline
   // Exercise drawings (Everkinetic, CC BY-SA 4.0) — cached up front so "How it looks" works
   // in a garage with no signal.
   "./media/exercises/0005-relaxation.png",

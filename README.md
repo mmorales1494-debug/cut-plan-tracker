@@ -83,6 +83,12 @@ drawing, where one exists) and **Watch a demo**.
 
 Exercise drawings are by Everkinetic (CC BY-SA 4.0) — see `NOTICE.md`.
 
+**Exercise library** (Workouts → Library): about 1,300 exercises — search by name, muscle or
+equipment, filter by body part, and by default only what the gym you're at has. Each opens to its
+target and secondary muscles, step-by-step instructions, a demo link and **Add to today**. Text
+only, from the MIT-licensed exercises-dataset (ExerciseDB); rebuild with
+`python3 scripts/build-library.py path/to/exercises.json`.
+
 ## StrongLifts 5x5
 
 The Workouts tab can run StrongLifts 5x5 as the actual program rather than just a routine

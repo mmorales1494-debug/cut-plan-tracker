@@ -1069,6 +1069,91 @@ function renderBlockSwapSheet(ex, exIdx, cfg, routine) {
   </div>`;
 }
 
+// ---------- Exercise library (text only) ----------
+//
+// 1,324 exercises from the MIT-licensed exercises dataset (ExerciseDB v1): name, body part,
+// equipment, target and secondary muscles, and step-by-step instructions. It's one file,
+// fetched the first time the page opens and kept by the service worker for offline.
+
+let libraryData = null; // { exercises: [...] } once loaded
+let libraryLoading = false;
+let libraryQuery = "";
+let libraryPart = "all";
+let libraryGymOnly = true;
+let libraryOpen = null; // id of the expanded exercise
+let libraryLimit = 50;
+
+const LIBRARY_PARTS = [
+  ["all", "All", null], ["chest", "Chest", ["chest"]], ["back", "Back", ["back"]], ["shoulders", "Shoulders", ["shoulders", "neck"]],
+  ["arms", "Arms", ["upper arms", "lower arms"]], ["legs", "Legs", ["upper legs", "lower legs"]], ["core", "Core", ["waist"]], ["cardio", "Cardio", ["cardio"]],
+];
+
+// The library's target muscle -> the groups "sets per muscle" counts.
+const LIBRARY_TARGET_GROUP = {
+  pectorals: "Chest", lats: "Back", "upper back": "Back", traps: "Back", spine: "Back", "levator scapulae": "Back",
+  delts: "Shoulders", biceps: "Biceps", triceps: "Triceps", quads: "Quads", hamstrings: "Hamstrings",
+  glutes: "Glutes", abductors: "Glutes", adductors: "Quads", calves: "Calves", abs: "Abs", "serratus anterior": "Abs",
+};
+
+function loadLibrary() {
+  if (libraryData || libraryLoading) return;
+  libraryLoading = true;
+  fetch("library.json").then(r => r.json()).then(d => { libraryData = d; }).catch(() => { libraryData = { exercises: [], failed: true }; })
+    .finally(() => { libraryLoading = false; if (currentTab === "workouts" && workoutsPage === "library") render(); });
+}
+
+function libraryMatches() {
+  if (!libraryData) return [];
+  const q = libraryQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const parts = (LIBRARY_PARTS.find(p => p[0] === libraryPart) || [])[2];
+  const hits = libraryData.exercises.filter(e =>
+    (!parts || parts.includes(e.bp)) &&
+    (!libraryGymOnly || e.g.every(ownsEquipment)) &&
+    q.every(w => (e.n + " " + e.t + " " + e.eq + " " + e.s.join(" ")).toLowerCase().includes(w)));
+  if (!q.length) return hits;
+  // Name matches first (every word in the name, then most words in the name), then the rest.
+  const score = e => { const n = e.n.toLowerCase(); const inName = q.filter(w => n.includes(w)).length; return (inName === q.length ? 100 : 0) + inName * 10 + (q.some(w => e.t.includes(w)) ? 1 : 0); };
+  return hits.map(e => [score(e), e]).sort((a, b) => b[0] - a[0] || a[1].n.localeCompare(b[1].n)).map(x => x[1]);
+}
+
+function renderLibrary() {
+  loadLibrary();
+  if (!libraryData) return `<div class="card"><div class="empty-state">Loading the library…</div></div>`;
+  if (libraryData.failed) return `<div class="card"><div class="empty-state">Couldn't load the library — check your connection and open this page again.</div></div>`;
+  const all = libraryMatches();
+  const shown = all.slice(0, libraryLimit);
+  const today = formatDateKey(new Date());
+  const onToday = new Set(((state.days[today] || {}).workout || { exercises: [] }).exercises.map(e => e.name));
+  return `
+    <input type="text" class="search-input" placeholder="Search ${libraryData.exercises.length.toLocaleString()} exercises…" data-action="filterLibrary" value="${libraryQuery.replace(/"/g, "&quot;")}">
+    <div class="chip-row">${LIBRARY_PARTS.map(([id, label]) => `<button class="gym-chip ${libraryPart === id ? "active" : ""}" data-action="libraryPart" data-part="${id}">${label}</button>`).join("")}</div>
+    <label class="check-row" style="margin:2px 0 10px;"><input type="checkbox" data-action="libraryGymOnly" ${libraryGymOnly ? "checked" : ""}><span>Only what ${activeGym().name} has</span></label>
+    <div class="meal-item-macro" style="margin:0 2px 8px;">${all.length.toLocaleString()} exercise${all.length === 1 ? "" : "s"}</div>
+    <div class="card list-card">${shown.length ? shown.map(e => {
+      const open = libraryOpen === e.id;
+      const history = open ? collectExerciseHistory(e.n) : [];
+      const last = history[history.length - 1];
+      const missing = e.g.filter(g => !ownsEquipment(g)).map(g => g.startsWith("other:") ? g.slice(6) : ((EQUIPMENT_OPTIONS.find(x => x.id === g) || { label: g }).label.split(" (")[0].toLowerCase()));
+      return `
+        <button class="list-row ${open ? "open" : ""}" data-action="toggleLibraryItem" data-id="${e.id}">
+          <span><strong>${e.n}</strong><span class="list-sub">${cap(e.t)} · ${e.eq}${missing.length ? ` · <span style="color:var(--warn);">needs ${missing.join(", ")}</span>` : ""}</span></span>${CHEVRON_SVG}
+        </button>
+        ${open ? `<div class="library-detail">
+          <div class="lib-muscles"><span class="next-chip">${cap(e.t)}</span>${e.s.map(m => `<span class="next-chip dim">${m}</span>`).join("")}</div>
+          ${e.st.length ? `<ol class="lib-steps">${e.st.map(x => `<li>${x}</li>`).join("")}</ol>` : ""}
+          ${last ? `<div class="meal-item-macro" style="margin-bottom:8px;">You last did it ${niceDate(last.dateKey)}: ${last.weight ? `${toDisplayWeight(last.weight)} ${state.weightUnit}` : "bodyweight"} × ${last.reps}.</div>` : ""}
+          <div class="row" style="gap:8px;">
+            <a class="btn secondary" href="${demoUrl(e.n)}" target="_blank" rel="noopener" style="flex:1; text-align:center;">▶ Watch a demo</a>
+            ${onToday.has(e.n) ? `<button class="btn secondary" disabled style="flex:1;">On today ✓</button>` : `<button class="btn" data-action="libraryAddToday" data-id="${e.id}" style="flex:1;">Add to today</button>`}
+          </div>
+        </div>` : ""}`;
+    }).join("") : `<div class="empty-state">Nothing matches${libraryGymOnly ? ` — try turning off "Only what ${activeGym().name} has"` : ""}.</div>`}
+    ${all.length > shown.length ? `<button class="text-link" data-action="libraryMore">Show more (${(all.length - shown.length).toLocaleString()} left)</button>` : ""}</div>
+    <div class="meal-item-macro" style="margin:4px 4px 0;">Exercise text: exercises-dataset by Hasan Emir Yıldırım, from ExerciseDB (MIT licence).</div>`;
+}
+
+function cap(x) { return x ? x.charAt(0).toUpperCase() + x.slice(1) : ""; }
+
 // ---------- Workout mode: the session, full screen, one exercise (or superset) at a time ----------
 //
 // It's a view over the same day.workout the Today card logs into: every page reuses the normal
@@ -3470,10 +3555,11 @@ function renderWorkouts() {
       ${renderRoutineManager()}
       ${renderUpcomingSchedule(14)}`;
   }
-  const tabs = [["program", "Program"], ["history", "History"], ["lifts", "Lifts"]];
+  const tabs = [["program", "Program"], ["history", "History"], ["lifts", "Lifts"], ["library", "Library"]];
   const seg = `<div class="seg">${tabs.map(([id, label]) => `<button class="${workoutsPage === id ? "active" : ""}" data-action="workoutsPage" data-page="${id}">${label}</button>`).join("")}</div>`;
   if (workoutsPage === "history") return seg + renderSessionHistory() + `<div class="card"><h2>Run / boulder log</h2>${cardioTable}</div>`;
   if (workoutsPage === "lifts") return seg + renderLiftList() + renderTonnageChart();
+  if (workoutsPage === "library") return seg + renderLibrary();
   return seg + renderDeloadReminder() + renderBlockProgramCard() + renderProgramSessions() + `
     <button class="list-row" data-action="workoutsPage" data-page="routines">
       <span><strong>Edit routines & exercises</strong><span class="list-sub">Sets, reps, jumps per session, StrongLifts and Accessory Day, the weekly schedule</span></span>${CHEVRON_SVG}
@@ -3762,7 +3848,7 @@ function setsPerMuscle(fromKey, toKey) {
   for (const [k, d] of Object.entries(state.days)) {
     if (k < fromKey || k > toKey || !d.workout || d.workout.type !== "resistance") continue;
     for (const ex of d.workout.exercises) {
-      const m = EXERCISE_MUSCLES[ex.name];
+      const m = EXERCISE_MUSCLES[ex.name] || (ex.muscle ? { [ex.muscle]: 1 } : null);
       if (!m) continue;
       const n = loggedSets(ex).length;
       for (const [g, w] of Object.entries(m)) out[g] += n * w;
@@ -5412,6 +5498,22 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "libraryPart") { libraryPart = el.dataset.part; libraryLimit = 50; render(); return; }
+  if (action === "toggleLibraryItem") { libraryOpen = libraryOpen === el.dataset.id ? null : el.dataset.id; render(); return; }
+  if (action === "libraryMore") { libraryLimit += 50; render(); return; }
+  if (action === "libraryAddToday") {
+    const e = libraryData && libraryData.exercises.find(x => x.id === el.dataset.id);
+    if (!e) return;
+    const key = formatDateKey(new Date());
+    const d = getOrCreateDay(key);
+    // On a rest day it's just this exercise — the program's next session isn't laid out with it.
+    if (!d.workout.type || d.workout.type === "rest") { d.workout.type = "resistance"; d.workout.exercises = []; }
+    if (!d.workout.exercises.some(x => x.name === e.n)) {
+      d.workout.exercises.push({ name: e.n, barbell: e.eq === "barbell", sets: [{ weight: "", reps: "" }, { weight: "", reps: "" }, { weight: "", reps: "" }], quickAdd: true, muscle: LIBRARY_TARGET_GROUP[e.t] || null });
+      d.workout.routinePinned = true;
+    }
+    saveState(); render(); return;
+  }
   if (action === "toggleProgressGoal") { progressGoalOpen = !progressGoalOpen; render(); return; }
   if (action === "openLift") {
     currentTab = "workouts"; workoutsPage = "lifts"; liftOpen = el.dataset.name; liftFilter = "";
@@ -6234,6 +6336,14 @@ document.getElementById("view-root").addEventListener("input", e => {
   if (action === "setWaterOz") { day.water.oz = el.value === "" ? 0 : Number(el.value); saveState(); return; }
   if (action === "setNotes") { day.notes = el.value; saveState(); return; }
   if (action === "setExerciseNote") { state.exerciseNotes[el.dataset.name] = el.value; saveState(); return; }
+  if (action === "filterLibrary") {
+    libraryQuery = el.value; libraryLimit = 50;
+    const pos = el.selectionStart;
+    render();
+    const again = document.querySelector('[data-action="filterLibrary"]');
+    if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    return;
+  }
   if (action === "filterLifts") {
     liftFilter = el.value;
     const pos = el.selectionStart;
@@ -6468,6 +6578,7 @@ document.getElementById("view-root").addEventListener("change", e => {
     state.restTimes = { ...restTimes(), [el.dataset.kind]: Math.round(minutes * 60) };
     saveState(); return;
   }
+  if (action === "libraryGymOnly") { libraryGymOnly = el.checked; libraryLimit = 50; render(); return; }
   if (action === "setDumbbellRack") {
     if (el.value === "" || !(Number(el.value) > 0)) return;
     const gym = activeGym();
