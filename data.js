@@ -236,6 +236,9 @@ const EQUIPMENT_OPTIONS = [
   { id: "bands", label: "Resistance bands" },
   { id: "lowPulley", label: "Low pulley + ankle strap (seated cable leg curls)" },
 ];
+// Adjustable dumbbells (NÜOBELL): 5–80 lb in 5 lb steps, per hand. Progression never asks for
+// a weight outside this.
+const DEFAULT_DUMBBELLS = { min: 5, max: 80, step: 5 };
 const DEFAULT_EQUIPMENT = { dumbbells: true, ezBar: true, cable: true, pullupBar: true, bands: false, lowPulley: false };
 
 // The add-ons. sets x reps are where to start with no history; after that they open at

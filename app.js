@@ -256,6 +256,7 @@ function loadState() {
       if (parsed.liftingOnly === undefined) parsed.liftingOnly = false;
       if (!parsed.platePairs) parsed.platePairs = JSON.parse(JSON.stringify(DEFAULT_PLATE_PAIRS));
       if (!parsed.equipment) parsed.equipment = { ...DEFAULT_EQUIPMENT };
+      if (!parsed.dumbbells) parsed.dumbbells = { ...DEFAULT_DUMBBELLS };
       // one-time addition: rotator cuff work wasn't in any routine before — add it if missing
       // (still just a normal exercise afterward, remove it in Workout Routines if not wanted).
       // StrongLifts routines, Accessory Day and the home block are left alone — they carry their own lists.
@@ -1776,8 +1777,20 @@ function loadableStep() {
 function blockLoadStep(cfg) {
   const kg = state.weightUnit === "kg";
   if (cfg.kind === "barbell" || cfg.kind === "ezbar") return loadableStep();
-  if (cfg.kind === "dumbbell") return kg ? 2.5 : 5;
+  if (cfg.kind === "dumbbell") return kg ? 2.5 : dumbbellRack().step;
   return kg ? 1.25 : 2.5; // cable pin and harness: single plates
+}
+
+// The dumbbells you own, in lb: { min, max, step }.
+function dumbbellRack() {
+  const d = state.dumbbells || DEFAULT_DUMBBELLS;
+  return { min: Number(d.min) || 5, max: Number(d.max) || 80, step: Number(d.step) || 5 };
+}
+
+// The heaviest dumbbell you own, in storage kg (null when unknown).
+function dumbbellMaxKg() {
+  const max = dumbbellRack().max;
+  return max ? max / KG_TO_LB : null;
 }
 
 function blockIncrement(cfg) {
@@ -1859,9 +1872,13 @@ function blockPrescription(cfg, dateKey) {
     } else if (allTop && cfg.hold) {
       status = "hold";
       targets = Array(sets).fill(hi);
+    } else if (allTop && cfg.kind === "dumbbell" && dumbbellMaxKg() && Number(last.workWeight) >= dumbbellMaxKg() - 0.01) {
+      status = "maxed"; // already on the heaviest dumbbells: stay, and make the reps harder
+      targets = Array(sets).fill(hi);
     } else if (allTop) {
       status = "up";
       weightKg = toStorageWeight(roundToStep(toDisplayWeight(last.workWeight || 0) + blockIncrement(cfg), blockLoadStep(cfg)));
+      if (cfg.kind === "dumbbell" && dumbbellMaxKg()) weightKg = Math.min(weightKg, dumbbellMaxKg());
       targets = Array(sets).fill(lo);
     } else {
       status = "repeat";
@@ -1976,6 +1993,7 @@ function blockNote(p, cfg) {
   const lastLine = `Last: ${blockWeightText(p.last.workWeight, cfg)} × ${reps} (${niceDate(p.last.dateKey)})`;
   if (p.status === "up") return `${deloadNote}${lastLine} — every set hit ${p.hi}. Up to ${w}; aim for ${p.lo}+.`;
   if (p.status === "hold") return `${deloadNote}${lastLine} — maintenance: stays at ${w}. Add weight yourself only if every set moved fast.`;
+  if (p.status === "maxed") return `${deloadNote}${lastLine} — that's your heaviest dumbbell. Stay at ${w} and make it harder: 3 seconds on the way down, a pause at the stretch, or an extra set.`;
   if (p.status === "top") return `${deloadNote}${lastLine} — top of the range on every set. Add weight (harness) or slow the lowering down.`;
   return `${deloadNote}${lastLine} — same weight, beat those reps (top of the range is ${p.hi}).`;
 }
@@ -3361,6 +3379,13 @@ function renderSettings() {
           <span>${o.label}</span>
         </label>
       `).join("")}
+    </div>
+    <div class="card">
+      <h2>Dumbbells</h2>
+      <div class="meal-item-macro" style="margin-bottom:8px;">Adjustable set, per hand. Progression only lands on weights in this range and stops at the top.</div>
+      <div class="two-col">
+        ${["min", "max", "step"].map(k => `<div class="field"><label>${{ min: "Lightest (lb)", max: "Heaviest (lb)", step: "Steps of (lb)" }[k]}</label><input type="number" inputmode="decimal" data-action="setDumbbellRack" data-field="${k}" value="${dumbbellRack()[k]}"></div>`).join("")}
+      </div>
     </div>
     <div class="card">
       <h2>Plates</h2>
@@ -5835,6 +5860,11 @@ document.getElementById("view-root").addEventListener("change", e => {
     const minutes = Number(el.value);
     if (!(minutes > 0)) return;
     state.restTimes = { ...restTimes(), [el.dataset.kind]: Math.round(minutes * 60) };
+    saveState(); return;
+  }
+  if (action === "setDumbbellRack") {
+    if (el.value === "" || !(Number(el.value) > 0)) return;
+    state.dumbbells = { ...dumbbellRack(), [el.dataset.field]: Number(el.value) };
     saveState(); return;
   }
   if (action === "toggleEquipment") {

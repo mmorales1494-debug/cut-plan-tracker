@@ -316,6 +316,29 @@ eq(ctx.carryWeightsForward([{ weight: lb(10), reps: 8 }, { weight: 0, reps: 7 }]
   eq(ex.sets.map(st => show(st.weight)), [35, 35, "", 30, 35], "blank or still-prescribed, unlogged sets get it; typed or logged ones don't");
 }
 
+// ---- dumbbells stop at the heaviest pair you own (NÜOBELL: 80 lb) ----
+{
+  const st = JSON.parse(JSON.stringify(v11));
+  const pushR = st.routines.find(r => r.blockKey === "1");
+  st.block = { createdAt: "2026-12-01" };
+  st.dumbbells = { min: 5, max: 80, step: 5 };
+  const inc = (w, reps) => ({ name: "Incline Dumbbell Press", sets: reps.map(r => ({ weight: lb(w), reps: r })) });
+  st.days = { "2026-12-05": { workout: { type: "resistance", routineId: pushR.id, routinePinned: true, exercises: [inc(80, [12, 12, 12])] } } };
+  ctx.localStorage.setItem("cutPlanState", JSON.stringify(st));
+  run("state = loadState()");
+  const cfg = run("BLOCK_DAYS")[0].exercises.find(e => e.name === "Incline Dumbbell Press");
+  let pr = ctx.blockPrescription(cfg, "2026-12-10");
+  eq([pr.status, show(pr.weightKg), pr.targets], ["maxed", 80, [12, 12, 12]], "12s at 80 lb: stays at 80, no 85");
+  eq(/heaviest dumbbell/.test(ctx.blockNote(pr, cfg)), true, "and says how to make it harder");
+  run(`state.days["2026-12-05"].workout.exercises[0].sets.forEach(s => s.weight = toStorageWeight(75))`);
+  pr = ctx.blockPrescription(cfg, "2026-12-10");
+  eq([pr.status, show(pr.weightKg)], ["up", 80], "75 -> 80 still goes up");
+  run(`state.dumbbells = { min: 5, max: 47.5, step: 2.5 }; state.days["2026-12-05"].workout.exercises[0].sets.forEach(s => s.weight = toStorageWeight(45))`);
+  pr = ctx.blockPrescription(cfg, "2026-12-10");
+  eq(show(pr.weightKg), 47.5, "a lighter set caps lower (45 + 5 -> 47.5)");
+  eq(run("loadState().dumbbells"), { min: 5, max: 80, step: 5 }, "saved rack survives a reload");
+}
+
 // ---- every drawing the app points at exists ----
 const missing = [];
 const media = run("EXERCISE_MEDIA");
