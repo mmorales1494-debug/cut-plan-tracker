@@ -666,7 +666,13 @@ function render() {
   slResyncDayRoutine(day, viewDate);
   slResyncPrescribedSets(day, viewDate);
   blockResyncSets(day, viewDate);
-  document.getElementById("day-counter").textContent = niceDate(viewDate);
+  const PAGE_TITLES = { today: "Today", workouts: "Workouts", progress: "Progress", climbing: "Climb", settings: "Settings" };
+  const PAGE_SUBS = { workouts: "Your program", progress: "Trends & history", climbing: "Fingers & bouldering", settings: "Ledge" };
+  document.getElementById("page-title").textContent = currentTab === "today" && viewDate !== formatDateKey(new Date())
+    ? parseKey(viewDate).toLocaleDateString(undefined, { weekday: "long" }) : (PAGE_TITLES[currentTab] || "Ledge");
+  document.getElementById("day-counter").textContent = currentTab === "today"
+    ? parseKey(viewDate).toLocaleDateString(undefined, viewDate === formatDateKey(new Date()) ? { weekday: "long", month: "long", day: "numeric" } : { month: "long", day: "numeric", year: "numeric" })
+    : (PAGE_SUBS[currentTab] || "");
   const streakBadge = document.getElementById("streak-badge");
   const streakCount = nutritionLoggingStreaks().current;
   if (streakCount > 0) {
@@ -992,9 +998,140 @@ function nutritionLoggingStreaks() {
 
 // Header row for a card that can be collapsed to just its title — persisted per-user
 // in state.collapsedCards so density preference sticks across days/sessions.
-function collapsibleCardHeader(cardId, title) {
+const CHEVRON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+const PLAY_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>`;
+
+function collapsibleCardHeader(cardId, title, summary = "") {
   const collapsed = !!state.collapsedCards[cardId];
-  return `<div class="row card-header-row" data-action="toggleCardCollapse" data-card="${cardId}"><h2 style="margin:0;">${title}</h2><span class="collapse-chevron">${collapsed ? "▸" : "▾"}</span></div>`;
+  return `<div class="row card-header-row" data-action="toggleCardCollapse" data-card="${cardId}"><h2 style="margin:0;">${title}</h2>${summary ? `<span class="card-summary">${summary}</span>` : ""}<span class="collapse-chevron ${collapsed ? "" : "open"}">${CHEVRON_SVG}</span></div>`;
+}
+
+// ---------- Today: week strip + "next up" ----------
+
+function dayTrained(d) {
+  if (!d || !d.workout) return false;
+  const w = d.workout;
+  if (w.type === "resistance") return dayHasLoggedSets(d);
+  if (w.type === "run") return Number(w.run && w.run.minutes) > 0;
+  if (w.type === "boulder") return Number(w.boulder && w.boulder.minutes) > 0 || !!(w.boulder && w.boulder.climbs.length);
+  return false;
+}
+
+function weekStartKey(dateKey) {
+  const dow = (parseKey(dateKey).getDay() + 6) % 7; // Monday = 0
+  return addDays(dateKey, -dow);
+}
+
+function renderWeekStrip() {
+  const today = formatDateKey(new Date());
+  const start = weekStartKey(viewDate);
+  const keys = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const trained = keys.filter(k => dayTrained(state.days[k])).length;
+  const thisWeek = start === weekStartKey(today);
+  const label = thisWeek ? "This week" : start === weekStartKey(addDays(today, -7)) ? "Last week"
+    : `${parseKey(start).toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${parseKey(keys[6]).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  return `
+    <div class="card">
+      <div class="week-head">
+        <button class="round-btn" data-action="navWeek" data-delta="-7" aria-label="Previous week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="week-title text-link" data-action="jumpToday" style="width:auto; padding:4px 8px;">${label}</button>
+        <button class="round-btn" data-action="navWeek" data-delta="7" aria-label="Next week">${CHEVRON_SVG}</button>
+      </div>
+      <div class="week-strip">
+        ${keys.map(k => {
+          const d = parseKey(k);
+          const cls = [k === today && "today", k === viewDate && "selected", dayTrained(state.days[k]) && "trained", k > today && "future"].filter(Boolean).join(" ");
+          return `<button class="week-day ${cls}" data-action="pickDay" data-date="${k}">
+            <span class="wd">${d.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2)}</span>
+            <span class="dn">${d.getDate()}</span>
+            <span class="dot"></span>
+          </button>`;
+        }).join("")}
+      </div>
+      <div class="week-note">${trained ? `${trained} session${trained === 1 ? "" : "s"} ${thisWeek ? "so far this week" : "that week"}` : thisWeek ? "No sessions yet this week" : "No sessions that week"}</div>
+    </div>`;
+}
+
+// Rough session length: work + rest per set, the cardio timer's own length, plus a warm-up.
+function estimateRoutineMinutes(routine) {
+  let sec = 300;
+  for (const ex of routineExercisesForDay(routine)) {
+    if (ex.rounds) { sec += ex.rounds * (ex.work || 0) + (ex.rounds - 1) * (ex.rest || 0); continue; }
+    const sets = ex.sets || (ex.accessory && ex.accessory.sets) || 3;
+    const rest = ex.superset ? (ex.rest || 90) / 2 : (ex.rest || 120);
+    sec += sets * (40 + rest);
+  }
+  return Math.max(10, Math.round(sec / 300) * 5);
+}
+
+function shortExerciseName(name) {
+  return name.replace(/\s*\(.*?\)\s*/g, "").replace("Dumbbell", "DB").replace("Overhead Cable Triceps Extension", "Overhead Triceps").replace("Steady Cardio Circuit", "Circuit");
+}
+
+function renderNextUpCard(day) {
+  const today = formatDateKey(new Date());
+  const isToday = viewDate === today;
+  const w = day.workout;
+  const hasPlan = w.type === "resistance" && w.exercises.length;
+  const routine = hasPlan ? routineForDay(day) : nextRoutineFor(viewDate);
+  const when = isToday ? "Today" : viewDate < today ? niceDate(viewDate) : niceDate(viewDate);
+
+  if (w.type === "run" || w.type === "boulder") {
+    return `<div class="card next-card">
+      <div class="next-eyebrow"><span class="status-dot"></span>${when}</div>
+      <div class="next-title">${activityLabel(w.type)}</div>
+      <div class="next-sub">${workoutStatusLabel(day)}</div>
+      <div class="next-actions" style="margin-top:16px;"><button class="btn" data-action="startSession">${PLAY_SVG}Open</button></div>
+    </div>`;
+  }
+  if (!routine) return "";
+  const exercises = hasPlan ? w.exercises.filter(e => !e.quickAdd && !e.extra) : routineExercisesForDay(routine);
+  const minutes = estimateRoutineMinutes(routine);
+
+  if (hasPlan && dayHasLoggedSets(day)) {
+    const total = w.exercises.reduce((n, e) => n + (e.sets || []).length, 0);
+    const done = w.exercises.reduce((n, e) => n + loggedSets(e).length, 0);
+    const finished = total && done >= total;
+    const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+    return `<div class="card next-card">
+      <div class="next-eyebrow"><span class="status-dot"></span>${when} · ${finished ? "Done" : "In progress"}</div>
+      <div class="next-title">${routine.name}</div>
+      <div class="next-sub">${done} of ${total} sets logged${w.durationMinutes ? ` · ${Math.round(w.durationMinutes)} min` : ""}</div>
+      <div class="next-progress"><div style="width:${pct}%"></div></div>
+      <div class="next-actions">
+        <button class="btn ${finished ? "secondary" : ""}" data-action="startSession">${finished ? "View session" : `${PLAY_SVG}Continue`}</button>
+      </div>
+    </div>`;
+  }
+
+  const rest = !w.type || w.type === "rest";
+  const chips = exercises.slice(0, 6).map(e => `<span class="next-chip">${shortExerciseName(e.name)}</span>`).join("");
+  return `<div class="card next-card">
+    <div class="next-eyebrow"><span class="status-dot ${rest ? "rest" : ""}"></span>${rest ? `${when} · Rest day — next up` : `${when}`}</div>
+    <div class="next-title">${routine.name}</div>
+    <div class="next-sub">${exercises.length} exercise${exercises.length === 1 ? "" : "s"} · about ${minutes} min${routine.blockKey ? ` · Week ${blockWeek(viewDate)} of ${BLOCK_WEEKS}` : ""}</div>
+    <div class="next-list">${chips}${exercises.length > 6 ? `<span class="next-chip">+${exercises.length - 6}</span>` : ""}</div>
+    <div class="next-actions">
+      <button class="btn ${rest ? "secondary" : ""}" data-action="startSession">${PLAY_SVG}${rest ? "Train anyway" : "Start"}</button>
+    </div>
+  </div>`;
+}
+
+// Start (the nav button, or the card): lays the session out if it isn't yet, opens the
+// workout card and brings it into view.
+function startSessionOn(dateKey) {
+  viewDate = dateKey;
+  currentTab = "today";
+  const day = getOrCreateDay(dateKey);
+  if (!day.workout.type || day.workout.type === "rest") day.workout.type = "resistance";
+  if (day.workout.type === "resistance" && day.workout.exercises.length === 0) populateResistanceExercises(day, dateKey);
+  state.collapsedCards.workout = false;
+  saveState();
+  render();
+  requestAnimationFrame(() => {
+    const card = document.getElementById("workout-card");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 function renderStretchingCard(day) {
@@ -1045,38 +1182,64 @@ function renderToday(day) {
 
   const isToday = viewDate === formatDateKey(new Date());
 
-  return `
+  const nothingEaten = totals.cal === 0;
+  const ringColor = r => nothingEaten ? "var(--text-dim)" : r.color;
+  const workoutSummary = !day.workout.type || day.workout.type === "rest" ? "Rest" : workoutStatusLabel(day);
+  const nutritionCard = `
     <div class="card">
-      <div class="row">
-        <button class="btn secondary" data-action="navDay" data-delta="-1">← Prev</button>
-        <span class="badge ${activityBadgeClass}">${activityLabel(day.workout.type)}</span>
-        <button class="btn secondary" data-action="navDay" data-delta="1">Next →</button>
-      </div>
-      ${!isToday ? `<div class="row" style="margin-top:8px;"><button class="btn secondary" data-action="jumpToday" style="width:100%;">Jump to Today</button></div>` : ""}
-      <div class="row" style="margin-top:12px;">
-        <h2 style="margin:0;">Nutrition</h2>
-        ${day.completed ? `<span class="meal-item-macro">✓ Complete</span>` : ""}
-      </div>
-      <div class="ring-row">
+      ${collapsibleCardHeader("nutrition", "Nutrition", nothingEaten ? "Nothing logged" : `${Math.round(totals.cal)} / ${calTarget} cal`)}
+      ${state.collapsedCards.nutrition ? "" : `
+      <div class="ring-row" style="margin-top:12px;">
         ${rings.map(r => `
           <div class="ring-item">
-            ${ringSVG((r.value / r.target) * 100, r.color)}
-            <div class="ring-value" style="color:${r.color};">${r.value}/${r.target}${r.suffix}</div>
+            ${ringSVG((r.value / r.target) * 100, ringColor(r))}
+            <div class="ring-value" style="color:${nothingEaten ? "var(--text-dim)" : r.color};">${r.value}/${r.target}${r.suffix}</div>
             <div class="ring-label">${r.label}</div>
           </div>
         `).join("")}
       </div>
-      <div class="meal-item-macro" style="margin-top:6px; color:${macroStatusColor((totals.fiber / state.targets.fiber) * 100, "floor")};">Fiber: ${round1(totals.fiber)}/${state.targets.fiber}g</div>
-      <div class="pill-row">
-        <div class="activity-chip">Workout — ${workoutStatusLabel(day)}</div>
-        <div class="activity-chip">${(day.steps || 0).toLocaleString()} steps</div>
+      <div class="meal-item-macro" style="margin-top:6px; ${nothingEaten ? "" : `color:${macroStatusColor((totals.fiber / state.targets.fiber) * 100, "floor")};`}">Fiber: ${round1(totals.fiber)}/${state.targets.fiber}g · ${(day.steps || 0).toLocaleString()} steps</div>
+      `}
+    </div>`;
+
+  return `
+    ${renderWeekStrip()}
+    ${renderNextUpCard(day)}
+
+    ${!day.workout.type || day.workout.type === "rest" ? "" : `<div class="card" id="workout-card">
+      ${collapsibleCardHeader("workout", "Workout", workoutSummary)}
+      ${state.collapsedCards.workout ? "" : `
+      <div class="toggle-pill" style="margin-top:12px;">
+        ${["rest", "resistance", "run", "boulder"].map(t => `<button data-action="setWorkoutType" data-type="${t}" class="${day.workout.type === t ? "active" : ""}">${activityLabel(t)}</button>`).join("")}
       </div>
-      <div class="row" style="margin-top:14px;">
-        ${day.completed
-          ? `<button class="btn secondary" data-action="reopenDay" style="width:100%;">Reopen day</button>`
-          : `<button class="btn" data-action="closeDay" style="width:100%;">Close out day →</button>`}
+      <div style="margin-top:12px;">
+        ${renderWorkoutBody(day)}
       </div>
+      `}
+    </div>`}
+
+    ${renderPullSuggestion(day)}
+
+    <div class="card">
+      ${collapsibleCardHeader("body", "Body", day.weightAM ? `${day.weightAM} lb` : "Weigh in")}
+      ${state.collapsedCards.body ? "" : `
+      <div class="field" style="margin-top:10px;">
+        <label>Weight (lb)</label>
+        <div class="toggle-pill" style="max-width:160px; margin-bottom:6px;">
+          <button data-action="setBodyWeightEntryUnit" data-unit="lb" class="${bodyWeightEntryUnit === "lb" ? "active" : ""}">lb</button>
+          <button data-action="setBodyWeightEntryUnit" data-unit="kg" class="${bodyWeightEntryUnit === "kg" ? "active" : ""}">kg</button>
+        </div>
+        <div class="two-col">
+          <div class="field"><label>AM</label><input type="number" inputmode="decimal" step="0.1" data-action="setWeight" data-period="am" value="${day.weightAM ?? ""}"></div>
+          <div class="field"><label>PM</label><input type="number" inputmode="decimal" step="0.1" data-action="setWeight" data-period="pm" value="${day.weightPM ?? ""}"></div>
+        </div>
+      </div>
+      <div class="field"><label>Waist (in)</label><input type="number" inputmode="decimal" step="0.1" data-action="setWaist" value="${day.waist ?? ""}"></div>
+      <div class="field"><label>Notes</label><textarea data-action="setNotes">${day.notes || ""}</textarea></div>
+      `}
     </div>
+
+    ${nutritionCard}
 
     <div class="card">
       ${collapsibleCardHeader("checklist", "Daily checklist")}
@@ -1147,40 +1310,10 @@ function renderToday(day) {
 
     ${renderStretchingCard(day)}
 
-    <div class="card">
-      ${collapsibleCardHeader("workout", "Workout")}
-      ${state.collapsedCards.workout ? "" : `
-      <div class="toggle-pill" style="margin-top:10px;">
-        ${["rest", "resistance", "run", "boulder"].map(t => `<button data-action="setWorkoutType" data-type="${t}" class="${day.workout.type === t ? "active" : ""}">${activityLabel(t)}</button>`).join("")}
-      </div>
-      <div style="margin-top:12px;">
-        ${renderWorkoutBody(day)}
-      </div>
-      `}
-    </div>
-
-    ${renderPullSuggestion(day)}
-
-    <div class="card">
-      ${collapsibleCardHeader("body", "Body")}
-      ${state.collapsedCards.body ? "" : `
-      <div class="field" style="margin-top:10px;">
-        <label>Weight (lb)</label>
-        <div class="toggle-pill" style="max-width:160px; margin-bottom:6px;">
-          <button data-action="setBodyWeightEntryUnit" data-unit="lb" class="${bodyWeightEntryUnit === "lb" ? "active" : ""}">lb</button>
-          <button data-action="setBodyWeightEntryUnit" data-unit="kg" class="${bodyWeightEntryUnit === "kg" ? "active" : ""}">kg</button>
-        </div>
-        <div class="two-col">
-          <div class="field"><label>AM</label><input type="number" inputmode="decimal" step="0.1" data-action="setWeight" data-period="am" value="${day.weightAM ?? ""}"></div>
-          <div class="field"><label>PM</label><input type="number" inputmode="decimal" step="0.1" data-action="setWeight" data-period="pm" value="${day.weightPM ?? ""}"></div>
-        </div>
-      </div>
-      <div class="field"><label>Waist (in)</label><input type="number" inputmode="decimal" step="0.1" data-action="setWaist" value="${day.waist ?? ""}"></div>
-      <div class="field"><label>Notes</label><textarea data-action="setNotes">${day.notes || ""}</textarea></div>
-      `}
-    </div>
-
-    <button class="btn secondary" data-action="clearDay" style="width:100%; margin-top:4px;">Clear this day</button>
+    ${day.completed
+      ? `<button class="btn secondary" data-action="reopenDay" style="width:100%; margin-top:4px;">Day closed ✓ — reopen</button>`
+      : `<button class="btn secondary" data-action="closeDay" style="width:100%; margin-top:4px;">Close out day</button>`}
+    <button class="text-link danger" data-action="clearDay">Clear this day</button>
   `;
 }
 
@@ -4639,6 +4772,10 @@ document.getElementById("bottom-nav").addEventListener("click", e => {
   render();
 });
 
+document.getElementById("nav-start").addEventListener("click", () => {
+  startSessionOn(formatDateKey(new Date()));
+});
+
 document.getElementById("settings-btn").addEventListener("click", () => {
   if (currentTab !== "settings") tabBeforeSettings = currentTab;
   currentTab = "settings";
@@ -4710,6 +4847,14 @@ document.getElementById("view-root").addEventListener("click", e => {
     editDefaultsOpen = false;
     render(); return;
   }
+  if (action === "pickDay" || action === "navWeek") {
+    viewDate = action === "pickDay" ? el.dataset.date : addDays(viewDate, Number(el.dataset.delta));
+    mealTabIndex = 0;
+    quickAddOpen = false;
+    editDefaultsOpen = false;
+    render(); return;
+  }
+  if (action === "startSession") { startSessionOn(viewDate); return; }
   if (action === "jumpToday") {
     viewDate = formatDateKey(new Date());
     mealTabIndex = 0;
