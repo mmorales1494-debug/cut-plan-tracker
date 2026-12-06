@@ -684,7 +684,13 @@ function render() {
   }
 
   let html = "";
-  if (currentTab === "today") html = renderToday(day);
+  const inSession = !!(sessionView && currentTab === "today" && state.days[sessionView.dateKey]);
+  document.body.classList.toggle("session-mode", inSession);
+  sessionNavHtml = "";
+  if (inSession) {
+    viewDate = sessionView.dateKey;
+    html = renderSessionView(state.days[viewDate]);
+  } else if (currentTab === "today") html = renderToday(day);
   else if (currentTab === "workouts") html = renderWorkouts();
   else if (currentTab === "progress") html = renderProgressShell();
   else if (currentTab === "climbing") html = renderClimbing();
@@ -697,6 +703,8 @@ function render() {
     </div>
   ` : "";
   root.innerHTML = undoBanner + html;
+  const sessionDock = document.getElementById("session-dock");
+  if (sessionDock) sessionDock.innerHTML = sessionNavHtml;
   renderRestDock();
   renderHangDock();
 
@@ -766,6 +774,9 @@ let quickAddExerciseOpen = false;
 let mediaOpen = new Set(); // exercise names whose "How it looks" drawings are showing
 let extraPanelOpen = false;
 let quickAddCoreOpen = false;
+let sessionView = loadSessionView(); // { dateKey, page, summary } while the full-screen workout is open
+let sessionClockId = null;
+let sessionNavHtml = ""; // Back / Next, rendered into the bottom bar so it stacks with the rest timer
 let swapExerciseIndex = null; // index in day.workout.exercises currently showing the swap picker, or null
 let foodPickerOpen = false;
 let goalFormOpen = false;
@@ -1007,6 +1018,206 @@ function collapsibleCardHeader(cardId, title, summary = "") {
   return `<div class="row card-header-row" data-action="toggleCardCollapse" data-card="${cardId}"><h2 style="margin:0;">${title}</h2>${summary ? `<span class="card-summary">${summary}</span>` : ""}<span class="collapse-chevron ${collapsed ? "" : "open"}">${CHEVRON_SVG}</span></div>`;
 }
 
+
+// ---------- Workout mode: the session, full screen, one exercise (or superset) at a time ----------
+//
+// It's a view over the same day.workout the Today card logs into: every page reuses the normal
+// exercise renderers, so progression, supersets, warm-ups, the cardio timer and the rest timer
+// all behave exactly as they do inline. Closing it (▾) just hides it — the session carries on.
+
+function loadSessionView() {
+  try { return JSON.parse(localStorage.getItem("ledgeSessionView")) || null; } catch (e) { return null; }
+}
+function saveSessionView() {
+  try {
+    if (sessionView) localStorage.setItem("ledgeSessionView", JSON.stringify(sessionView));
+    else localStorage.removeItem("ledgeSessionView");
+  } catch (e) { /* private mode: the view just won't survive a reload */ }
+}
+
+// Pages: the warm-up (block days), then each exercise — back-to-back superset partners share a
+// page — then "finish strong" (the add-ons and quick add).
+function sessionPages(day) {
+  const w = day.workout;
+  const routine = routineForDay(day);
+  const pages = [];
+  if (isBlock(routine) && (routine.warmup || []).length) pages.push({ kind: "warmup", label: "W", title: "Warm-up" });
+  const cfgOf = ex => (ex.quickAdd || ex.extra) ? null : blockConfig(routine, ex.name);
+  for (let i = 0; i < w.exercises.length;) {
+    const cfg = cfgOf(w.exercises[i]);
+    let j = i + 1;
+    if (cfg && cfg.superset) while (j < w.exercises.length && (cfgOf(w.exercises[j]) || {}).superset === cfg.superset) j++;
+    const idxs = Array.from({ length: j - i }, (_, k) => i + k);
+    pages.push({ kind: "ex", idxs, label: String(pages.filter(p => p.kind === "ex").length + 1), title: idxs.map(k => shortExerciseName(w.exercises[k].name)).join(" + ") });
+    i = j;
+  }
+  pages.push({ kind: "extras", label: "+", title: "Finish strong" });
+  return pages;
+}
+
+function sessionPageDone(day, page) {
+  if (page.kind === "warmup") {
+    const done = blockDayProgress(day).warmupDone;
+    return (routineForDay(day).warmup || []).every((_, i) => done[i]);
+  }
+  if (page.kind === "ex") return page.idxs.every(i => { const ex = day.workout.exercises[i]; return ex.sets.length && loggedSets(ex).length >= ex.sets.length; });
+  return false;
+}
+
+function sessionSetCounts(day) {
+  const ex = day.workout.exercises;
+  return { done: ex.reduce((n, e) => n + loggedSets(e).length, 0), total: ex.reduce((n, e) => n + (e.sets || []).length, 0) };
+}
+
+function sessionElapsedSeconds(day) {
+  const w = day.workout;
+  if (w.startedAt) return (Date.now() - w.startedAt) / 1000;
+  return w.durationMinutes != null ? w.durationMinutes * 60 : 0;
+}
+
+function ensureSessionClock() {
+  if (sessionClockId) return;
+  sessionClockId = setInterval(() => {
+    const el = document.getElementById("session-clock");
+    if (!el || !sessionView) { clearInterval(sessionClockId); sessionClockId = null; return; }
+    const d = state.days[sessionView.dateKey];
+    if (d) el.textContent = formatMMSS(sessionElapsedSeconds(d));
+  }, 1000);
+}
+
+function openSession(dateKey) {
+  const day = getOrCreateDay(dateKey);
+  const w = day.workout;
+  if (!w.startedAt && w.durationMinutes == null) w.startedAt = Date.now();
+  const pages = sessionPages(day);
+  let page = pages.findIndex(p => p.kind !== "extras" && !sessionPageDone(day, p));
+  if (page === -1) page = 0;
+  sessionView = { dateKey, page };
+  saveSessionView();
+  saveState();
+}
+
+function closeSession() {
+  sessionView = null;
+  saveSessionView();
+  extraPanelOpen = false;
+}
+
+function finishSession(day) {
+  const w = day.workout;
+  if (workoutTimerIntervalId) { clearInterval(workoutTimerIntervalId); workoutTimerIntervalId = null; }
+  if (w.startedAt) {
+    let minutes = (Date.now() - w.startedAt) / 60000;
+    if (minutes > WORKOUT_TIMER_SANITY_MINUTES) {
+      const answer = prompt(`The timer ran ${Math.round(minutes)} min — probably left running. How many minutes did you actually train? (Cancel keeps ${Math.round(minutes)}.)`, "60");
+      const fixed = Number(answer);
+      if (answer !== null && fixed > 0) minutes = fixed;
+    }
+    w.durationMinutes = Math.round(minutes * 10) / 10;
+    w.startedAt = null;
+  }
+  w.routinePinned = true;
+  sessionView = { ...sessionView, summary: true };
+  saveSessionView();
+  saveState();
+}
+
+// What each lift does next time, from the same engine that will prescribe it.
+function sessionNextTimeLines(day) {
+  const routine = routineForDay(day);
+  if (!isBlock(routine)) return [];
+  const nextKey = addDays(viewDate, 1);
+  const out = [];
+  for (const ex of day.workout.exercises) {
+    if (ex.quickAdd || ex.extra || !loggedSets(ex).length) continue;
+    const cfg = blockConfig(routine, ex.name);
+    if (!cfg || isCardioKind(cfg.kind) || cfg.kind === "hangboard") continue;
+    const p = blockPrescription(cfg, nextKey);
+    const w = blockWeightText(p.weightKg, cfg);
+    const line = p.status === "up" ? { icon: "↑", text: `Up to ${w}`, good: true }
+      : p.status === "hold" ? { icon: "=", text: `Holds at ${w} (maintenance)` }
+      : p.status === "maxed" ? { icon: "=", text: `${w} — heaviest dumbbell, slow it down` }
+      : p.status === "top" ? { icon: "↑", text: "Top of the range — add weight", good: true }
+      : { icon: "→", text: `${w} again — beat today's reps` };
+    out.push({ name: shortExerciseName(ex.name), ...line });
+  }
+  return out;
+}
+
+function renderSessionSummary(day) {
+  const routine = routineForDay(day);
+  const { done } = sessionSetCounts(day);
+  const minutes = Math.round(sessionElapsedSeconds(day) / 60);
+  let volume = 0;
+  for (const ex of day.workout.exercises) for (const st of loggedSets(ex)) volume += (Number(toDisplayWeight(st.weight)) || 0) * (Number(st.reps) || 0);
+  const lines = sessionNextTimeLines(day);
+  return `
+    <div class="session-summary">
+      <div class="summary-check">✓</div>
+      <div class="summary-title">${routine.name || "Workout"} done</div>
+      <div class="summary-sub">${niceDate(viewDate)}</div>
+      <div class="summary-tiles">
+        <div class="summary-tile"><div class="tile-num">${minutes}</div><div class="tile-label">minutes</div></div>
+        <div class="summary-tile"><div class="tile-num">${done}</div><div class="tile-label">sets</div></div>
+        <div class="summary-tile"><div class="tile-num">${volume >= 10000 ? (volume / 1000).toFixed(1) + "k" : Math.round(volume).toLocaleString()}</div><div class="tile-label">${state.weightUnit} lifted</div></div>
+      </div>
+      ${lines.length ? `
+        <div class="card" style="text-align:left;">
+          <h2>Next time</h2>
+          ${lines.map(l => `<div class="next-line"><span class="next-icon ${l.good ? "good" : ""}">${l.icon}</span><span class="next-name">${l.name}</span><span class="next-what">${l.text}</span></div>`).join("")}
+        </div>` : ""}
+      <button class="btn" data-action="sessionDone" style="width:100%; padding:15px; font-size:16px;">Done</button>
+      <button class="text-link" data-action="sessionReopen">Back to the session</button>
+    </div>`;
+}
+
+function renderSessionView(day) {
+  if (sessionView.summary) return renderSessionSummary(day);
+  const routine = routineForDay(day);
+  const pages = sessionPages(day);
+  const pageIdx = Math.min(sessionView.page || 0, pages.length - 1);
+  const page = pages[pageIdx];
+  const { done, total } = sessionSetCounts(day);
+  ensureSessionClock();
+  let body = "";
+  if (page.kind === "warmup") {
+    body = renderStrongLiftsRoutinePicker(day, routine) + renderBlockHeader(routine) + renderBlockWarmup(day, routine);
+  } else if (page.kind === "ex") {
+    const htmls = day.workout.exercises.map((ex, i) => page.idxs.includes(i) ? renderWorkoutExercise(day, routine, ex, i) : "");
+    body = groupSupersets(routine, page.idxs.map(i => day.workout.exercises[i]), page.idxs.map(i => htmls[i]));
+  } else {
+    extraPanelOpen = true;
+    body = `<div class="meal-item-macro" style="margin-bottom:10px;">Time left over? Add something — or tap Finish.</div>` + renderExtraPanel(day) + renderQuickAddExercise();
+  }
+  const last = pageIdx === pages.length - 1;
+  return `
+    <div class="session-top">
+      <div class="session-bar">
+        <button class="round-btn" data-action="sessionMinimize" aria-label="Minimize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="session-heading">
+          <div class="session-name">${routine.short || routine.name || "Workout"}</div>
+          <div class="session-meta"><span id="session-clock">${formatMMSS(sessionElapsedSeconds(day))}</span> · ${done}/${total} sets</div>
+        </div>
+        <button class="btn session-finish" data-action="sessionFinish">Finish</button>
+      </div>
+      <div class="session-progress"><div style="width:${total ? Math.round(done / total * 100) : 0}%"></div></div>
+      <div class="session-pills">
+        ${pages.map((p, i) => `<button class="session-pill ${i === pageIdx ? "current" : ""} ${sessionPageDone(day, p) ? "done" : ""}" data-action="sessionPage" data-page="${i}" aria-label="${p.title}">${sessionPageDone(day, p) && i !== pageIdx ? "✓" : p.label}</button>`).join("")}
+      </div>
+    </div>
+    <div class="session-page">
+      ${page.kind === "ex" ? "" : `<div class="session-page-title">${page.title}</div>`}
+      ${body}
+    </div>
+    ${(sessionNavHtml = `<div class="session-nav">
+      <button class="btn secondary" data-action="sessionPage" data-page="${pageIdx - 1}" ${pageIdx === 0 ? "disabled" : ""}>Back</button>
+      ${last
+        ? `<button class="btn" data-action="sessionFinish">Finish workout</button>`
+        : `<button class="btn" data-action="sessionPage" data-page="${pageIdx + 1}">Next: ${pages[pageIdx + 1].title}</button>`}
+    </div>`) && ""}
+  `;
+}
+
 // ---------- Today: week strip + "next up" ----------
 
 function dayTrained(d) {
@@ -1103,7 +1314,7 @@ function renderNextUpCard(day) {
   if (hasPlan && dayHasLoggedSets(day)) {
     const total = w.exercises.reduce((n, e) => n + (e.sets || []).length, 0);
     const done = w.exercises.reduce((n, e) => n + loggedSets(e).length, 0);
-    const finished = total && done >= total;
+    const finished = (total && done >= total) || (w.durationMinutes != null && !w.startedAt);
     const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
     return `<div class="card next-card">
       <div class="next-eyebrow"><span class="status-dot"></span>${when} · ${finished ? "Done" : "In progress"}</div>
@@ -1138,6 +1349,12 @@ function startSessionOn(dateKey) {
   if (!day.workout.type || day.workout.type === "rest") day.workout.type = "resistance";
   if (day.workout.type === "resistance" && day.workout.exercises.length === 0) populateResistanceExercises(day, dateKey);
   state.collapsedCards.workout = false;
+  if (day.workout.type === "resistance") {
+    openSession(dateKey);
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
   saveState();
   render();
   requestAnimationFrame(() => {
@@ -2553,14 +2770,18 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
         return `
         <div class="set-row-flex">
           <div class="set-num">${sIdx + 1}</div>
+          ${sessionView && cfg.kind !== "bodyweight" ? `<div class="stepper"><button class="step-btn" data-action="stepWeight" data-ex="${exIdx}" data-set="${sIdx}" data-dir="-1" data-step="${blockLoadStep(cfg)}" aria-label="Less weight">−</button>` : ""}
           <input type="number" inputmode="decimal" placeholder="${weightPlaceholder}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="weight" value="${toDisplayWeight(st.weight)}">
-          <input type="number" inputmode="numeric" placeholder="${target}${cfg.perSide ? "/side" : " reps"}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="reps" value="${st.reps ?? ""}">
+          ${sessionView && cfg.kind !== "bodyweight" ? `<button class="step-btn" data-action="stepWeight" data-ex="${exIdx}" data-set="${sIdx}" data-dir="1" data-step="${blockLoadStep(cfg)}" aria-label="More weight">+</button></div>` : ""}
+          <input type="number" inputmode="numeric" placeholder="${target}${sessionView ? "" : cfg.perSide ? "/side" : " reps"}" data-action="setField" data-ex="${exIdx}" data-set="${sIdx}" data-field="reps" value="${st.reps ?? ""}">
           <button class="btn ${reps ? "" : "secondary"}" data-action="blockLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}</button>
           <button class="remove-set" data-action="removeSet" data-ex="${exIdx}" data-set="${sIdx}">✕</button>
         </div>
         ${cfg.kind === "barbell" && sIdx === 0 ? `<div data-plate-for="${exIdx}-0">${renderPlateCalc(st.weight)}</div>` : ""}`;
       }).join("")}
-      <button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="width:100%;">+ Add set</button>
+      ${sessionView
+        ? `<div class="row" style="gap:8px;"><button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="flex:1;">+ Add set</button>${ex.sets.length ? `<button class="btn secondary" data-action="removeSet" data-ex="${exIdx}" data-set="${ex.sets.length - 1}" style="flex:1;">− Remove set</button>` : ""}</div>`
+        : `<button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="width:100%;">+ Add set</button>`}
     </div>
   `;
 }
@@ -2595,18 +2816,9 @@ function renderStrongLiftsRoutinePicker(day, routine) {
   `;
 }
 
-function renderWorkoutBody(day) {
+// One exercise on a lifting day, whatever kind it is (block, StrongLifts, accessory, extra, freeform).
+function renderWorkoutExercise(day, routine, ex, exIdx) {
   const w = day.workout;
-  if (w.type === "resistance") {
-    const routine = routineForDay(day);
-    const routineHeader = isBlock(routine)
-      ? renderStrongLiftsRoutinePicker(day, routine) + renderBlockHeader(routine) + renderBlockWarmup(day, routine) + (routine.exercises.some(e => e.kind === "hangboard") ? renderFingerWarmup(day) : "")
-      : isAccessoryDay(routine)
-      ? renderStrongLiftsRoutinePicker(day, routine) + `<div class="meal-item-macro" style="margin-bottom:10px;"><strong>${routine.name}</strong> — on top of A/B; doesn't change the rotation or your main lifts. Short on time? Just the row, back extensions and carries (~15 min). Best not the day before a B day — it tires the back and hamstrings you deadlift with.</div>`
-      : isStrongLifts(routine)
-      ? renderStrongLiftsRoutinePicker(day, routine) + `<div class="meal-item-macro" style="margin-bottom:10px;"><strong>${routine.name}</strong> — every work set is the same weight; tap ✓ as you finish each set.${deloadWeekFor(viewDate) ? ` <strong>Deload week</strong> — everything's at ${Math.round(DELOAD_WEEK_FACTOR * 100)}%, take it easy.` : ""}</div>`
-      : routine.name ? `<div class="meal-item-macro" style="margin-bottom:10px;">Routine: <strong>${routine.name}</strong></div>` : "";
-    return renderWorkoutTimerControl(day) + routineHeader + groupSupersets(routine, w.exercises, w.exercises.map((ex, exIdx) => {
       const bCfg = ex.quickAdd || ex.extra ? null : blockConfig(routine, ex.name);
       if (bCfg) {
         if (bCfg.kind === "hangboard") return renderHangboardBlock(ex, exIdx, bCfg, day);
@@ -2654,7 +2866,10 @@ function renderWorkoutBody(day) {
         ${lastFullSets ? `<button class="btn secondary" data-action="fillFromLastSession" data-ex="${exIdx}" style="width:100%; margin-top:8px;">Fill from last session (${lastFullSets.length} set${lastFullSets.length === 1 ? "" : "s"})</button>` : ""}
       </div>
     `;
-    })) + renderExtraPanel(day) + `
+}
+
+function renderQuickAddExercise() {
+  return `
       <div style="margin-top:8px;">
         <button class="btn secondary" data-action="toggleQuickAddExercise" style="width:100%;">${quickAddExerciseOpen ? "Cancel" : "+ Quick add an exercise (one-time)"}</button>
         ${quickAddExerciseOpen ? `
@@ -2675,7 +2890,23 @@ function renderWorkoutBody(day) {
           </div>
         ` : ""}
       </div>
-    `;
+  `;
+}
+
+function renderWorkoutBody(day) {
+  const w = day.workout;
+  if (w.type === "resistance") {
+    const routine = routineForDay(day);
+    const routineHeader = isBlock(routine)
+      ? renderStrongLiftsRoutinePicker(day, routine) + renderBlockHeader(routine) + renderBlockWarmup(day, routine) + (routine.exercises.some(e => e.kind === "hangboard") ? renderFingerWarmup(day) : "")
+      : isAccessoryDay(routine)
+      ? renderStrongLiftsRoutinePicker(day, routine) + `<div class="meal-item-macro" style="margin-bottom:10px;"><strong>${routine.name}</strong> — on top of A/B; doesn't change the rotation or your main lifts. Short on time? Just the row, back extensions and carries (~15 min). Best not the day before a B day — it tires the back and hamstrings you deadlift with.</div>`
+      : isStrongLifts(routine)
+      ? renderStrongLiftsRoutinePicker(day, routine) + `<div class="meal-item-macro" style="margin-bottom:10px;"><strong>${routine.name}</strong> — every work set is the same weight; tap ✓ as you finish each set.${deloadWeekFor(viewDate) ? ` <strong>Deload week</strong> — everything's at ${Math.round(DELOAD_WEEK_FACTOR * 100)}%, take it easy.` : ""}</div>`
+      : routine.name ? `<div class="meal-item-macro" style="margin-bottom:10px;">Routine: <strong>${routine.name}</strong></div>` : "";
+    const sessionButton = w.startedAt ? renderWorkoutTimerControl(day)
+      : `<button class="btn" data-action="startSession" style="width:100%; margin-bottom:12px;">${dayHasLoggedSets(day) ? "Open workout mode" : "▶ Start in workout mode"}</button>`;
+    return sessionButton + routineHeader + groupSupersets(routine, w.exercises, w.exercises.map((ex, exIdx) => renderWorkoutExercise(day, routine, ex, exIdx))) + renderExtraPanel(day) + renderQuickAddExercise();
   }
   if (w.type === "run") {
     return `
@@ -4853,7 +5084,8 @@ document.getElementById("rest-dock").addEventListener("click", e => {
 });
 document.addEventListener("touchend", unlockAudio, true);
 
-document.getElementById("view-root").addEventListener("click", e => {
+// On #app, not #view-root, so the session's Back / Next in the bottom bar goes through it too.
+document.getElementById("app").addEventListener("click", e => {
   const el = e.target.closest("[data-action]");
   if (!el) return;
   const action = el.dataset.action;
@@ -4891,6 +5123,36 @@ document.getElementById("view-root").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "sessionPage") {
+    const n = Number(el.dataset.page);
+    if (!sessionView || !(n >= 0)) return;
+    sessionView.page = n;
+    saveSessionView();
+    swapExerciseIndex = null;
+    render(); window.scrollTo(0, 0); return;
+  }
+  if (action === "sessionMinimize") { closeSession(); render(); window.scrollTo(0, 0); return; }
+  if (action === "sessionFinish") {
+    const d = state.days[sessionView.dateKey];
+    if (!dayHasLoggedSets(d) && !confirm("Finish without logging any sets?")) return;
+    finishSession(d); render(); window.scrollTo(0, 0); return;
+  }
+  if (action === "sessionDone") { closeSession(); render(); window.scrollTo(0, 0); return; }
+  if (action === "sessionReopen") { sessionView = { dateKey: sessionView.dateKey, page: 0 }; saveSessionView(); render(); return; }
+  if (action === "stepWeight") {
+    const ex = day.workout.exercises[Number(el.dataset.ex)];
+    const sIdx = Number(el.dataset.set);
+    const st = ex && ex.sets[sIdx];
+    if (!st) return;
+    const step = Number(el.dataset.step) || 5;
+    const cur = Number(toDisplayWeight(st.weight)) || 0;
+    const next = Math.max(0, Math.round((cur + step * Number(el.dataset.dir)) / step) * step);
+    st.weight = toStorageWeight(next);
+    delete st.prescribed;
+    fillWeightDown(ex, sIdx);
+    day.workout.routinePinned = true;
+    saveState(); render(); return;
+  }
   if (action === "jumpToday") {
     viewDate = formatDateKey(new Date());
     mealTabIndex = 0;
