@@ -1456,6 +1456,7 @@ function shortExerciseName(name) {
 }
 
 function nutritionOn() { return state.trackNutrition !== false; }
+function todayCardOn(id) { return !(state.hiddenToday || []).includes(id); }
 
 // "2 of 5 done" for the checklist header — daily items checked today; one-time items vanish once done.
 function checklistSummary(day) {
@@ -1605,7 +1606,7 @@ function renderToday(day) {
           </div>
         `).join("")}
       </div>
-      <div class="meal-item-macro" style="margin-top:6px; ${nothingEaten ? "" : `color:${macroStatusColor((totals.fiber / state.targets.fiber) * 100, "floor")};`}">Fiber: ${round1(totals.fiber)}/${state.targets.fiber}g · ${(day.steps || 0).toLocaleString()} steps</div>
+      <div class="meal-item-macro" style="margin-top:6px; ${nothingEaten ? "" : `color:${macroStatusColor((totals.fiber / state.targets.fiber) * 100, "floor")};`}">Fiber: ${round1(totals.fiber)}/${state.targets.fiber}g${todayCardOn("steps") ? ` · ${(day.steps || 0).toLocaleString()} steps` : ""}</div>
       `}
     </div>`;
 
@@ -1704,7 +1705,7 @@ function renderToday(day) {
       `}
     </div>` : ""}
 
-    <div class="card">
+    ${todayCardOn("steps") ? `    <div class="card">
       ${collapsibleCardHeader("steps", "Steps")}
       ${state.collapsedCards.steps ? "" : `
       <div class="field" style="margin-top:10px;">
@@ -1713,9 +1714,9 @@ function renderToday(day) {
       </div>
       <div class="meal-item-macro" style="margin-top:6px;">target ${STEP_TARGET.min.toLocaleString()}-${STEP_TARGET.max.toLocaleString()} steps</div>
       `}
-    </div>
+    </div>` : ""}
 
-    ${renderStretchingCard(day)}
+    ${todayCardOn("stretching") ? renderStretchingCard(day) : ""}
 
     ${day.completed
       ? `<button class="btn secondary" data-action="reopenDay" style="width:100%; margin-top:4px;">Day closed ✓ — reopen</button>`
@@ -4032,7 +4033,8 @@ function renderProgressShell() {
 // Settings: a short menu, each section on its own page.
 const SETTINGS_SUBS = {
   "Appearance": "Dark, light or automatic",
-  "Nutrition": "Track food and water, daily targets",
+  "Today screen": "Food and water, steps, stretching — on or off",
+  "Nutrition": "Daily calorie and macro targets",
   "Weekly schedule": "Which days are lifting, cardio or rest",
   "Lifting": "Units, rest times, the rest alarm",
   "Where you train": "Home, Work, Mesa Rim — gear and dumbbells",
@@ -4064,10 +4066,15 @@ function renderSettingsCards() {
       </div>
     </div>
     <div class="card">
+      <h2>Today screen</h2>
+      <label class="check-row"><input type="checkbox" data-action="toggleNutrition" ${nutritionOn() ? "checked" : ""}><span>Food and water</span></label>
+      <label class="check-row"><input type="checkbox" data-action="toggleTodayCard" data-card="steps" ${todayCardOn("steps") ? "checked" : ""}><span>Steps</span></label>
+      <label class="check-row"><input type="checkbox" data-action="toggleTodayCard" data-card="stretching" ${todayCardOn("stretching") ? "checked" : ""}><span>Stretching</span></label>
+      <div class="meal-item-macro" style="margin-top:6px;">What shows on Today. Switching something off only hides it — nothing logged is deleted, and switching it back on brings it all back.</div>
+    </div>
+    <div class="card">
       <h2>Nutrition</h2>
-      <label class="check-row"><input type="checkbox" data-action="toggleNutrition" ${nutritionOn() ? "checked" : ""}><span>Track food and water</span></label>
-      <div class="meal-item-macro" style="margin-top:6px;">Off hides the nutrition rings, meals and water on Today — nothing logged is deleted, and turning it back on brings it all back.</div>
-      <div class="meal-item-macro" style="margin-top:10px;">Targets: ${state.targets.calRest.toLocaleString()} cal rest days · ${state.targets.calTrain.toLocaleString()} training days · ${state.targets.protein} g protein · ${state.targets.fat} g fat · carbs fill the rest.</div>
+      <div class="meal-item-macro" style="margin-top:4px;">Targets: ${state.targets.calRest.toLocaleString()} cal rest days · ${state.targets.calTrain.toLocaleString()} training days · ${state.targets.protein} g protein · ${state.targets.fat} g fat · carbs fill the rest.</div>
     </div>
     <div class="card">
       <h2>Weekly schedule</h2>
@@ -6741,6 +6748,12 @@ document.getElementById("view-root").addEventListener("change", e => {
     const minutes = Number(el.value);
     if (!(minutes > 0)) return;
     state.restTimes = { ...restTimes(), [el.dataset.kind]: Math.round(minutes * 60) };
+    saveState(); return;
+  }
+  if (action === "toggleTodayCard") {
+    const hidden = new Set(state.hiddenToday || []);
+    if (el.checked) hidden.delete(el.dataset.card); else hidden.add(el.dataset.card);
+    state.hiddenToday = [...hidden];
     saveState(); return;
   }
   if (action === "toggleNutrition") { state.trackNutrition = el.checked; saveState(); return; }
