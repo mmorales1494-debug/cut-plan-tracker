@@ -579,7 +579,7 @@ function getOrCreateDay(dateKey) {
 }
 
 function isTrainingDay(day) {
-  return day.workout.type === "resistance" || day.workout.type === "run" || day.workout.type === "boulder";
+  return day.workout.type === "resistance" || day.workout.type === "run" || day.workout.type === "boulder" || !!(day.activities || []).length;
 }
 
 function itemDef(id) {
@@ -1393,10 +1393,132 @@ function renderSessionView(day) {
   `;
 }
 
+// ---------- Other activities: workouts outside the plan ----------
+//
+// day.activities = [{ name, minutes, effort, run: { miles, minutes }, exercises: [{ name, sets, value, unit }] }]
+// Kept apart from day.workout, so they sit alongside a normal session and never move the
+// program's rotation. They count toward the week strip, the day's calories and sets per muscle.
+
+let activityDraft = null; // { dateKey, index (null = new), ...fields } while the form is open
+
+function blankActivity() {
+  return { name: "", minutes: "", effort: "moderate", run: { miles: "", minutes: "" }, exercises: [] };
+}
+
+function pastActivities() {
+  const out = [];
+  for (const k of Object.keys(state.days).sort().reverse()) for (const a of state.days[k].activities || []) out.push({ dateKey: k, a });
+  return out;
+}
+
+function activitySummary(a) {
+  const bits = [];
+  if (Number(a.minutes) > 0) bits.push(`${a.minutes} min`);
+  if (a.effort) bits.push(a.effort);
+  if (a.run && Number(a.run.miles) > 0) bits.push(`${a.run.miles} mi${Number(a.run.minutes) > 0 ? ` in ${a.run.minutes} min` : ""}`);
+  return bits.join(" · ");
+}
+
+function activityExerciseText(x) {
+  const sets = Number(x.sets) || 1;
+  const v = x.value === "" || x.value == null ? "" : x.value;
+  return `${x.name}${v !== "" ? ` ${sets > 1 ? `${sets}×` : ""}${v}${x.unit === "sec" ? "s" : ""}` : sets > 1 ? ` ×${sets}` : ""}`;
+}
+
+// Calories for the day's other activities: the effort's MET for its minutes, and a run inside it
+// at its own pace (taken out of the minutes so it isn't counted twice).
+function activitiesCalories(day, weightKg) {
+  let kcal = 0;
+  for (const a of day.activities || []) {
+    const total = Number(a.minutes) || 0;
+    const runMin = Number(a.run && a.run.minutes) || 0, runMi = Number(a.run && a.run.miles) || 0;
+    if (runMin > 0 && runMi > 0) kcal += kcalFromMET(runningMET(runMi / (runMin / 60)), weightKg, runMin);
+    kcal += kcalFromMET(ACTIVITY_MET[a.effort] || ACTIVITY_MET.moderate, weightKg, Math.max(0, total - runMin));
+  }
+  return kcal;
+}
+
+function renderActivities(day) {
+  const list = day.activities || [];
+  const editing = activityDraft && activityDraft.dateKey === viewDate;
+  const cards = list.map((a, i) => editing && activityDraft.index === i ? "" : `
+    <div class="card activity-card">
+      <div class="row">
+        <div style="min-width:0;"><div class="next-eyebrow">Other activity</div><h3 style="margin:2px 0 0;">${escapeHtml(a.name || "Workout")}</h3></div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button class="swap-btn" data-action="actEdit" data-i="${i}">Edit</button>
+          <button class="icon-btn" data-action="actDelete" data-i="${i}" aria-label="Delete">✕</button>
+        </div>
+      </div>
+      <div class="meal-item-macro" style="margin-top:4px;">${activitySummary(a)}</div>
+      ${(a.exercises || []).length ? `<div class="next-list" style="margin:10px 0 0;">${a.exercises.map(x => `<span class="next-chip">${escapeHtml(activityExerciseText(x))}</span>`).join("")}</div>` : ""}
+    </div>`).join("");
+  return cards + (editing ? renderActivityEditor() : `
+    <button class="list-row add-activity" data-action="actOpen">
+      <span><strong>+ Log other activity</strong><span class="list-sub">A workout outside the plan — group PT, a run, a hike. Doesn't change your program.</span></span>${CHEVRON_SVG}
+    </button>`);
+}
+
+function renderActivityEditor() {
+  const d = activityDraft;
+  const repeats = d.index == null && !d.name ? [...new Map(pastActivities().map(p => [p.a.name, p])).values()].filter(p => p.a.name).slice(0, 4) : [];
+  const names = [...new Set([...ACTIVITY_EXERCISE_SUGGESTIONS, ...pastActivities().flatMap(p => (p.a.exercises || []).map(x => x.name))])];
+  return `
+    <div class="card activity-editor">
+      <h2>${d.index == null ? "Log other activity" : "Edit activity"}</h2>
+      ${repeats.length ? `<div class="meal-item-macro" style="margin:-4px 0 6px;">Same as before:</div><div class="chip-row">${repeats.map(p => `<button class="gym-chip" data-action="actRepeat" data-date="${p.dateKey}" data-name="${escapeHtml(p.a.name)}">${escapeHtml(p.a.name)}</button>`).join("")}</div>` : ""}
+      <div class="field"><label>What was it?</label><input type="text" data-action="actField" data-field="name" placeholder="e.g. Work group PT" value="${escapeHtml(d.name)}"></div>
+      <div class="field"><label>Minutes</label><input type="number" inputmode="numeric" data-action="actField" data-field="minutes" placeholder="45" value="${d.minutes}"></div>
+      <div class="field"><label>How hard</label>
+        <div class="toggle-pill">${["easy", "moderate", "hard"].map(e => `<button data-action="actEffort" data-effort="${e}" class="${d.effort === e ? "active" : ""}">${cap(e)}</button>`).join("")}</div>
+      </div>
+      <h3 style="margin:14px 0 6px;">Run <span class="flow-sub">optional</span></h3>
+      <div class="two-col">
+        <div class="field"><label>Miles</label><input type="number" inputmode="decimal" step="0.1" data-action="actField" data-field="runMiles" value="${d.run.miles}"></div>
+        <div class="field"><label>Minutes</label><input type="number" inputmode="numeric" data-action="actField" data-field="runMinutes" value="${d.run.minutes}"></div>
+      </div>
+      <h3 style="margin:14px 0 6px;">Exercises <span class="flow-sub">optional — count toward sets per muscle</span></h3>
+      <datalist id="activity-ex-names">${names.map(n => `<option value="${escapeHtml(n)}">`).join("")}</datalist>
+      ${d.exercises.map((x, i) => `
+        <div class="act-ex">
+          <input type="text" list="activity-ex-names" data-action="actExField" data-i="${i}" data-field="name" placeholder="Exercise" value="${escapeHtml(x.name)}">
+          <div class="act-ex-row">
+            <input type="number" inputmode="numeric" data-action="actExField" data-i="${i}" data-field="sets" placeholder="sets" value="${x.sets}">
+            <span class="act-x">×</span>
+            <input type="number" inputmode="numeric" data-action="actExField" data-i="${i}" data-field="value" placeholder="${x.unit === "sec" ? "sec" : "reps"}" value="${x.value}">
+            <div class="toggle-pill act-unit">${["reps", "sec"].map(u => `<button data-action="actExUnit" data-i="${i}" data-unit="${u}" class="${x.unit === u ? "active" : ""}">${u}</button>`).join("")}</div>
+            <button class="remove-set" data-action="actRemoveEx" data-i="${i}" aria-label="Remove">✕</button>
+          </div>
+        </div>`).join("")}
+      <button class="btn secondary" data-action="actAddEx" style="width:100%; margin-top:4px;">+ Add exercise</button>
+      <div class="row" style="gap:8px; margin-top:14px;">
+        <button class="btn secondary" data-action="actCancel" style="flex:1;">Cancel</button>
+        <button class="btn" data-action="actSave" style="flex:2;">Save</button>
+      </div>
+    </div>`;
+}
+
+function escapeHtml(v) {
+  return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// What the form holds, cleaned for saving: blank exercise rows dropped, numbers as numbers.
+function cleanActivity(d) {
+  const num = v => (v === "" || v == null || isNaN(Number(v)) ? "" : Number(v));
+  return {
+    name: String(d.name || "").trim() || "Workout",
+    minutes: num(d.minutes),
+    effort: d.effort || "moderate",
+    run: { miles: num(d.run.miles), minutes: num(d.run.minutes) },
+    exercises: d.exercises.filter(x => String(x.name || "").trim()).map(x => ({ name: x.name.trim(), sets: num(x.sets) || 1, value: num(x.value), unit: x.unit === "sec" ? "sec" : "reps" })),
+  };
+}
+
 // ---------- Today: week strip + "next up" ----------
 
 function dayTrained(d) {
   if (!d || !d.workout) return false;
+  if ((d.activities || []).length) return true;
   const w = d.workout;
   if (w.type === "resistance") return dayHasLoggedSets(d);
   if (w.type === "run") return Number(w.run && w.run.minutes) > 0;
@@ -1639,6 +1761,7 @@ function renderToday(day) {
 
     ${renderWeekStrip()}
     ${renderNextUpCard(day)}
+    ${renderActivities(day)}
 
     ${!day.workout.type || day.workout.type === "rest" ? "" : `<div class="card" id="workout-card">
       ${collapsibleCardHeader("workout", "Workout", workoutSummary)}
@@ -2790,6 +2913,10 @@ function mainMuscle(name) {
 // plus every set laid out today (done or not) — so today's chest work counts before it's done.
 function weekSetsIncludingToday(day, dateKey) {
   const out = setsPerMuscle(weekStartKey(dateKey), addDays(dateKey, -1));
+  for (const a of day.activities || []) for (const x of a.exercises || []) {
+    const m = EXERCISE_MUSCLES[x.name];
+    if (m) for (const [g, w] of Object.entries(m)) out[g] = (out[g] || 0) + (Number(x.sets) || 1) * w;
+  }
   for (const ex of day.workout.exercises) {
     const m = EXERCISE_MUSCLES[ex.name] || (ex.muscle ? { [ex.muscle]: 1 } : null);
     if (!m) continue;
@@ -3675,12 +3802,17 @@ function renderProgramSessions() {
 
 // Every session, newest first — tap one to open that day.
 function renderSessionHistory() {
-  const rows = Object.entries(state.days)
-    .filter(([, d]) => d.workout && d.workout.type === "resistance" && dayHasLoggedSets(d))
-    .sort(([a], [b]) => b.localeCompare(a))
-    .slice(0, historyLimit);
+  const entries = [];
+  for (const [k, d] of Object.entries(state.days)) {
+    if (d.workout && d.workout.type === "resistance" && dayHasLoggedSets(d)) entries.push([k, d, null]);
+    (d.activities || []).forEach(a => entries.push([k, d, a]));
+  }
+  const rows = entries.sort(([a], [b]) => b.localeCompare(a)).slice(0, historyLimit);
   if (!rows.length) return `<div class="card"><div class="empty-state">No sessions logged yet</div></div>`;
-  return `<div class="card list-card"><h2 style="padding:0 2px;">Sessions</h2>${rows.map(([k, d]) => {
+  return `<div class="card list-card"><h2 style="padding:0 2px;">Sessions</h2>${rows.map(([k, d, act]) => {
+    if (act) return `<button class="list-row" data-action="openDay" data-date="${k}">
+      <span><strong>${escapeHtml(act.name)} <span class="recurring-tag">other</span></strong><span class="list-sub">${niceDate(k)}${activitySummary(act) ? ` · ${activitySummary(act)}` : ""}</span></span>${CHEVRON_SVG}
+    </button>`;
     const r = routineForDay(d);
     const exs = d.workout.exercises.filter(e => loggedSets(e).length);
     const sets = exs.reduce((n, e) => n + loggedSets(e).length, 0);
@@ -3933,7 +4065,14 @@ function weekStreak() {
 function setsPerMuscle(fromKey, toKey) {
   const out = Object.fromEntries(MUSCLE_GROUPS.map(g => [g, 0]));
   for (const [k, d] of Object.entries(state.days)) {
-    if (k < fromKey || k > toKey || !d.workout || d.workout.type !== "resistance") continue;
+    if (k < fromKey || k > toKey) continue;
+    for (const a of d.activities || []) {
+      for (const x of a.exercises || []) {
+        const m = EXERCISE_MUSCLES[x.name];
+        if (m) for (const [g, w] of Object.entries(m)) out[g] += (Number(x.sets) || 1) * w;
+      }
+    }
+    if (!d.workout || d.workout.type !== "resistance") continue;
     for (const ex of d.workout.exercises) {
       const m = EXERCISE_MUSCLES[ex.name] || (ex.muscle ? { [ex.muscle]: 1 } : null);
       if (!m) continue;
@@ -4504,6 +4643,10 @@ function loggedResistanceSetCount(day) {
 // logged today (sets, minutes, pace) rather than a flat number the instant a workout
 // type is picked — so the allowance grows as the session is logged, not all at once.
 function workoutCalorieBonus(day, weightLb) {
+  return planWorkoutCalories(day, weightLb) + activitiesCalories(day, weightLb / KG_TO_LB);
+}
+
+function planWorkoutCalories(day, weightLb) {
   const weightKg = weightLb / KG_TO_LB;
   const w = day.workout;
   if (w.type === "resistance") {
@@ -5668,6 +5811,40 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "actOpen") { activityDraft = { ...blankActivity(), dateKey: viewDate, index: null }; render(); return; }
+  if (action === "actEdit") {
+    const a = (day.activities || [])[Number(el.dataset.i)];
+    if (!a) return;
+    activityDraft = { ...JSON.parse(JSON.stringify(a)), run: { miles: "", minutes: "", ...(a.run || {}) }, exercises: (a.exercises || []).map(x => ({ ...x })), dateKey: viewDate, index: Number(el.dataset.i) };
+    render(); return;
+  }
+  if (action === "actDelete") {
+    const i = Number(el.dataset.i);
+    const a = (day.activities || [])[i];
+    if (!a || !confirm(`Delete "${a.name}"?`)) return;
+    day.activities.splice(i, 1);
+    saveState(); render(); return;
+  }
+  if (action === "actRepeat") {
+    const src = (state.days[el.dataset.date].activities || []).find(a => a.name === el.dataset.name);
+    if (!src) return;
+    activityDraft = { ...JSON.parse(JSON.stringify(src)), run: { miles: "", minutes: "", ...(src.run || {}) }, dateKey: viewDate, index: null };
+    render(); return;
+  }
+  if (action === "actEffort") { if (activityDraft) activityDraft.effort = el.dataset.effort; render(); return; }
+  if (action === "actExUnit") { if (activityDraft) activityDraft.exercises[Number(el.dataset.i)].unit = el.dataset.unit; render(); return; }
+  if (action === "actAddEx") { if (activityDraft) activityDraft.exercises.push({ name: "", sets: "", value: "", unit: "reps" }); render(); return; }
+  if (action === "actRemoveEx") { if (activityDraft) activityDraft.exercises.splice(Number(el.dataset.i), 1); render(); return; }
+  if (action === "actCancel") { activityDraft = null; render(); return; }
+  if (action === "actSave") {
+    if (!activityDraft) return;
+    const d = state.days[activityDraft.dateKey] || getOrCreateDay(activityDraft.dateKey);
+    d.activities = d.activities || [];
+    const clean = cleanActivity(activityDraft);
+    if (activityDraft.index == null) d.activities.push(clean); else d.activities[activityDraft.index] = clean;
+    activityDraft = null;
+    saveState(); render(); return;
+  }
   if (action === "libraryPart") { libraryPart = el.dataset.part; libraryLimit = 50; render(); return; }
   if (action === "toggleLibraryItem") { libraryOpen = libraryOpen === el.dataset.id ? null : el.dataset.id; render(); return; }
   if (action === "libraryMore") { libraryLimit += 50; render(); return; }
@@ -6508,6 +6685,27 @@ document.getElementById("view-root").addEventListener("input", e => {
   if (action === "setWaterOz") { day.water.oz = el.value === "" ? 0 : Number(el.value); saveState(); return; }
   if (action === "setNotes") { day.notes = el.value; saveState(); return; }
   if (action === "setExerciseNote") { state.exerciseNotes[el.dataset.name] = el.value; saveState(); return; }
+  if (action === "actField" && activityDraft) {
+    const f = el.dataset.field;
+    if (f === "runMiles") activityDraft.run.miles = el.value;
+    else if (f === "runMinutes") activityDraft.run.minutes = el.value;
+    else activityDraft[f] = el.value;
+    return;
+  }
+  if (action === "actExField" && activityDraft) {
+    const x = activityDraft.exercises[Number(el.dataset.i)];
+    if (!x) return;
+    x[el.dataset.field] = el.value;
+    // holds are timed: picking "Plank" or "Wall Sit" switches the row to seconds
+    if (el.dataset.field === "name" && /plank|wall sit|hold|hang/i.test(el.value) && x.unit !== "sec" && x.value === "") {
+      x.unit = "sec";
+      const unitBtns = el.closest(".act-ex") && el.closest(".act-ex").querySelectorAll('[data-action="actExUnit"]');
+      if (unitBtns) unitBtns.forEach(b => b.classList.toggle("active", b.dataset.unit === "sec"));
+      const valueInput = el.closest(".act-ex") && el.closest(".act-ex").querySelector('[data-field="value"]');
+      if (valueInput) valueInput.placeholder = "sec";
+    }
+    return;
+  }
   if (action === "filterLibrary") {
     libraryQuery = el.value; libraryLimit = 50;
     const pos = el.selectionStart;

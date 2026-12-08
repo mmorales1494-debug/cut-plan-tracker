@@ -1328,3 +1328,14 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
   100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
 }
 .rest-up-next { padding: 0 16px 10px; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Other activities */
+#view-root > .list-row.add-activity strong { color: var(--accent); }
+.activity-card .next-eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.act-ex { background: var(--surface-2); border-radius: 14px; padding: 8px; margin-bottom: 8px; }
+.act-ex > input { background: var(--surface); margin-bottom: 6px; }
+.act-ex-row { display: flex; align-items: center; gap: 6px; }
+.act-ex-row input { flex: 1; min-width: 0; background: var(--surface); text-align: center; }
+.act-x { color: var(--text-dim); }
+.act-unit { flex: 0 0 104px; background: var(--surface); }
+.act-unit button { padding: 7px 0; font-size: 13px; }

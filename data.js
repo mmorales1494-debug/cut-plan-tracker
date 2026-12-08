@@ -1078,3 +1078,14 @@ const EXERCISE_MUSCLES = (() => {
   set(["Hanging Leg Raise", "Lying Leg Raise", "Cable Crunch", "Plank", "Barbell Rollout (Knees)", "Pallof Press"], { Abs: 1 });
   return m;
 })();
+
+// "Log other activity" — a workout outside the plan (a work group session, a hike, a pickup game).
+// Effort sets the calorie estimate (MET) for its minutes; a run inside it uses its own pace.
+const ACTIVITY_MET = { easy: 3.5, moderate: 5, hard: 8 };
+const ACTIVITY_EXERCISE_SUGGESTIONS = ["Push-Up", "Plank", "Sit-Up", "Crunch", "Air Squat", "Lunge", "Burpee", "Pull-Up", "Dip", "Mountain Climber", "Flutter Kicks", "Jumping Jack", "Bear Crawl", "Wall Sit"];
+Object.assign(EXERCISE_MUSCLES, {
+  "Push-Up": { Chest: 1, Triceps: 0.5, Shoulders: 0.5 },
+  "Dip": { Triceps: 1, Chest: 0.5 },
+  "Sit-Up": { Abs: 1 }, "Crunch": { Abs: 1 }, "Flutter Kicks": { Abs: 1 }, "Mountain Climber": { Abs: 1 },
+  "Air Squat": { Quads: 1, Glutes: 1 }, "Lunge": { Quads: 1, Glutes: 1 }, "Wall Sit": { Quads: 1 },
+});
