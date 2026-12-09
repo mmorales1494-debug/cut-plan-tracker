@@ -618,7 +618,7 @@ function workoutStatusLabel(day) {
     return `${done}/${w.exercises.length} exercises`;
   }
   if (w.type === "run") {
-    const cardioDone = Number(w.run.miles) > 0 && Number(w.run.minutes) > 0;
+    const cardioDone = Number(w.run.miles) > 0 && runTotalMinutes(w.run) > 0;
     const coreDoneCount = w.core.filter(ex => ex.sets.length > 0).length;
     if (cardioDone && coreDoneCount === w.core.length) return "Done";
     if (!cardioDone && coreDoneCount === 0) return "Not started";
@@ -1401,6 +1401,21 @@ function renderSessionView(day) {
 
 let activityDraft = null; // { dateKey, index (null = new), ...fields } while the form is open
 
+// Run time is minutes plus seconds (seconds optional, so older entries in whole minutes still work).
+function runTotalMinutes(run) {
+  return run ? (Number(run.minutes) || 0) + (Number(run.seconds) || 0) / 60 : 0;
+}
+function formatRunTime(run) {
+  const total = Math.round(runTotalMinutes(run) * 60);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+function formatPace(run) {
+  const mi = Number(run.miles) || 0;
+  if (!mi) return "";
+  const sec = Math.round(runTotalMinutes(run) * 60 / mi);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
 function blankActivity() {
   return { name: "", minutes: "", effort: "moderate", run: { miles: "", minutes: "" }, exercises: [] };
 }
@@ -1415,7 +1430,7 @@ function activitySummary(a) {
   const bits = [];
   if (Number(a.minutes) > 0) bits.push(`${a.minutes} min`);
   if (a.effort) bits.push(a.effort);
-  if (a.run && Number(a.run.miles) > 0) bits.push(`${a.run.miles} mi${Number(a.run.minutes) > 0 ? ` in ${a.run.minutes} min` : ""}`);
+  if (a.run && Number(a.run.miles) > 0) bits.push(`${a.run.miles} mi${runTotalMinutes(a.run) > 0 ? ` in ${formatRunTime(a.run)} (${formatPace(a.run)}/mi)` : ""}`);
   return bits.join(" · ");
 }
 
@@ -1431,7 +1446,7 @@ function activitiesCalories(day, weightKg) {
   let kcal = 0;
   for (const a of day.activities || []) {
     const total = Number(a.minutes) || 0;
-    const runMin = Number(a.run && a.run.minutes) || 0, runMi = Number(a.run && a.run.miles) || 0;
+    const runMin = runTotalMinutes(a.run), runMi = Number(a.run && a.run.miles) || 0;
     if (runMin > 0 && runMi > 0) kcal += kcalFromMET(runningMET(runMi / (runMin / 60)), weightKg, runMin);
     kcal += kcalFromMET(ACTIVITY_MET[a.effort] || ACTIVITY_MET.moderate, weightKg, Math.max(0, total - runMin));
   }
@@ -1474,8 +1489,8 @@ function renderActivityEditor() {
       </div>
       <h3 style="margin:14px 0 6px;">Run <span class="flow-sub">optional</span></h3>
       <div class="two-col">
-        <div class="field"><label>Miles</label><input type="number" inputmode="decimal" step="0.1" data-action="actField" data-field="runMiles" value="${d.run.miles}"></div>
-        <div class="field"><label>Minutes</label><input type="number" inputmode="numeric" data-action="actField" data-field="runMinutes" value="${d.run.minutes}"></div>
+        <div class="field"><label>Miles</label><input type="number" inputmode="decimal" step="0.01" data-action="actField" data-field="runMiles" value="${d.run.miles}"></div>
+        <div class="field"><label>Time (min : sec)</label><div class="time-pair"><input type="number" inputmode="numeric" placeholder="min" data-action="actField" data-field="runMinutes" value="${d.run.minutes}"><span>:</span><input type="number" inputmode="numeric" placeholder="sec" min="0" max="59" data-action="actField" data-field="runSeconds" value="${d.run.seconds ?? ""}"></div></div>
       </div>
       <h3 style="margin:14px 0 6px;">Exercises <span class="flow-sub">optional — count toward sets per muscle</span></h3>
       <datalist id="activity-ex-names">${names.map(n => `<option value="${escapeHtml(n)}">`).join("")}</datalist>
@@ -1509,7 +1524,7 @@ function cleanActivity(d) {
     name: String(d.name || "").trim() || "Workout",
     minutes: num(d.minutes),
     effort: d.effort || "moderate",
-    run: { miles: num(d.run.miles), minutes: num(d.run.minutes) },
+    run: { miles: num(d.run.miles), minutes: num(d.run.minutes), seconds: num(d.run.seconds) === "" ? "" : Math.min(59, Math.max(0, num(d.run.seconds))) },
     exercises: d.exercises.filter(x => String(x.name || "").trim()).map(x => ({ name: x.name.trim(), sets: num(x.sets) || 1, value: num(x.value), unit: x.unit === "sec" ? "sec" : "reps" })),
   };
 }
@@ -1521,7 +1536,7 @@ function dayTrained(d) {
   if ((d.activities || []).length) return true;
   const w = d.workout;
   if (w.type === "resistance") return dayHasLoggedSets(d);
-  if (w.type === "run") return Number(w.run && w.run.minutes) > 0;
+  if (w.type === "run") return runTotalMinutes(w.run) > 0;
   if (w.type === "boulder") return Number(w.boulder && w.boulder.minutes) > 0 || !!(w.boulder && w.boulder.climbs.length);
   return false;
 }
@@ -3322,7 +3337,7 @@ function renderWorkoutBody(day) {
     return `
       <div class="two-col">
         <div class="field"><label>Miles</label><input type="number" inputmode="decimal" step="0.1" data-action="setRunField" data-field="miles" value="${w.run.miles}"></div>
-        <div class="field"><label>Minutes</label><input type="number" inputmode="numeric" data-action="setRunField" data-field="minutes" value="${w.run.minutes}"></div>
+        <div class="field"><label>Time (min : sec)</label><div class="time-pair"><input type="number" inputmode="numeric" placeholder="min" data-action="setRunField" data-field="minutes" value="${w.run.minutes}"><span>:</span><input type="number" inputmode="numeric" placeholder="sec" min="0" max="59" data-action="setRunField" data-field="seconds" value="${w.run.seconds ?? ""}"></div></div>
       </div>
       <h3 style="margin-top:16px; margin-bottom:4px;">Core work</h3>
       <div class="meal-item-macro" style="margin-bottom:10px;">10-15 min total, progressive — add reps/time/weight weekly</div>
@@ -3756,7 +3771,7 @@ function renderWorkouts() {
           <td>${niceDate(k)}</td>
           <td>${activityLabel(d.workout.type)}</td>
           <td>${d.workout.type === "run"
-            ? `${d.workout.run.miles || 0} mi / ${d.workout.run.minutes || 0} min${d.workout.core && d.workout.core.length ? ` + core (${d.workout.core.filter(ex => ex.sets.length > 0).length}/${d.workout.core.length})` : ""}`
+            ? `${d.workout.run.miles || 0} mi / ${formatRunTime(d.workout.run)}${d.workout.core && d.workout.core.length ? ` + core (${d.workout.core.filter(ex => ex.sets.length > 0).length}/${d.workout.core.length})` : ""}`
             : `${d.workout.boulder.sessionType ? `${d.workout.boulder.sessionType} · ` : ""}${d.workout.boulder.minutes || 0} min${d.workout.boulder.climbs && d.workout.boulder.climbs.length ? ` · ${d.workout.boulder.climbs.length} climb${d.workout.boulder.climbs.length === 1 ? "" : "s"}` : ""}`}</td>
         </tr>
       `).join("")}
@@ -4655,7 +4670,7 @@ function planWorkoutCalories(day, weightLb) {
   }
   if (w.type === "run") {
     const miles = Number(w.run.miles) || 0;
-    const minutes = Number(w.run.minutes) || 0;
+    const minutes = runTotalMinutes(w.run);
     const paceMph = minutes > 0 ? miles / (minutes / 60) : 0;
     return kcalFromMET(runningMET(paceMph), weightKg, minutes);
   }
@@ -6689,6 +6704,7 @@ document.getElementById("view-root").addEventListener("input", e => {
     const f = el.dataset.field;
     if (f === "runMiles") activityDraft.run.miles = el.value;
     else if (f === "runMinutes") activityDraft.run.minutes = el.value;
+    else if (f === "runSeconds") activityDraft.run.seconds = el.value;
     else activityDraft[f] = el.value;
     return;
   }

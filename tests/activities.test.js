@@ -17,9 +17,13 @@ const blk = key => S.routines.find(r => r.blockKey === key);
 
 const pt = ctx.cleanActivity({ name: " Work group PT ", minutes: "45", effort: "hard", run: { miles: "2", minutes: "18" },
   exercises: [{ name: "Push-Up", sets: "3", value: "20", unit: "reps" }, { name: "Plank", sets: "3", value: "60", unit: "sec" }, { name: "", sets: "", value: "", unit: "reps" }] });
-eq(pt, { name: "Work group PT", minutes: 45, effort: "hard", run: { miles: 2, minutes: 18 },
+eq(pt, { name: "Work group PT", minutes: 45, effort: "hard", run: { miles: 2, minutes: 18, seconds: "" },
   exercises: [{ name: "Push-Up", sets: 3, value: 20, unit: "reps" }, { name: "Plank", sets: 3, value: 60, unit: "sec" }] }, "form cleaned: trimmed, numbers, blank rows dropped");
-eq(ctx.activitySummary(pt), "45 min · hard · 2 mi in 18 min", "summary line");
+eq(ctx.activitySummary(pt), "45 min · hard · 2 mi in 18:00 (9:00/mi)", "summary line");
+const timed = ctx.cleanActivity({ name: "Run", minutes: "", effort: "hard", run: { miles: "1.5", minutes: "12", seconds: "34" }, exercises: [] });
+eq([timed.run.seconds, ctx.formatRunTime(timed.run), ctx.formatPace(timed.run)], [34, "12:34", "8:23"], "seconds kept: 12:34 for 1.5 mi = 8:23/mi");
+eq(Math.round(ctx.runTotalMinutes(timed.run) * 100) / 100, 12.57, "seconds count toward the run's minutes");
+eq(ctx.cleanActivity({ name: "x", run: { miles: "", minutes: "", seconds: "75" }, exercises: [] }).run.seconds, 59, "seconds capped at 59");
 eq(pt.exercises.map(ctx.activityExerciseText), ["Push-Up 3×20", "Plank 3×60s"], "exercise chips");
 
 // a rest day with only the group PT

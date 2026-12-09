@@ -1339,3 +1339,6 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
 .act-x { color: var(--text-dim); }
 .act-unit { flex: 0 0 104px; background: var(--surface); }
 .act-unit button { padding: 7px 0; font-size: 13px; }
+.time-pair { display: flex; align-items: center; gap: 6px; }
+.time-pair input { flex: 1; min-width: 0; text-align: center; }
+.time-pair span { color: var(--text-dim); font-weight: 700; }
