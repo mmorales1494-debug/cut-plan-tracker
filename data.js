@@ -405,6 +405,8 @@ const EXTRA_EXERCISES = [
     cue: "Face the rack, ankle strap on, leg out straight; pull your heel back under the bench. Hold that thigh down." },
   { name: "Barbell Rollout (Knees)", sets: 3, reps: 8, minutes: 4, bodyweight: true,
     cue: "Bar loaded with 45s so it rolls. Kneel, roll out only as far as your lower back stays flat, pull back with your abs." },
+  { name: "Back Extension", needs: "rack", sets: 3, reps: 12, minutes: 5, bodyweight: true,
+    cue: "In the rack: heels under the safeties, pad (or a folded mat) just below the hip bones. Hinge down with a flat back, squeeze your glutes to come up level — not past. Hold a plate to your chest once 15 is easy." },
   { name: "Plank", sets: 3, reps: 45, minutes: 4, unit: "sec", bodyweight: true,
     cue: "Forearms down, squeeze glutes and abs, straight line from head to heels." },
 ];
@@ -449,6 +451,8 @@ const EXTRA_PLAN = {
       reason: "Knee-bend hamstring work the Romanian deadlifts don't cover." },
     { label: "Grip", options: ["Farmer Carry"],
       reason: "Grip and core — heaviest dumbbells you can hold the whole time." },
+    { label: "Glutes & low back", options: ["Back Extension"],
+      reason: "Glutes, hamstrings and the lower back, without more load on the spine than the RDLs already put there." },
   ],
   block3: [
     { label: "Triceps", options: ["Tricep Kickback (Dumbbell)", "Tricep Pushdown"],
@@ -1073,7 +1077,7 @@ const EXERCISE_MUSCLES = (() => {
   set(["Romanian Deadlift", "Dumbbell Romanian Deadlift"], { Hamstrings: 1, Glutes: 1 });
   set(["Deadlift"], { Hamstrings: 0.5, Glutes: 1, Back: 0.5 });
   set(["Seated Cable Leg Curl", "Machine Leg Curl", "Lying Dumbbell Leg Curl"], { Hamstrings: 1 });
-  set(["Back Extension"], { Glutes: 0.5, Hamstrings: 0.5 });
+  set(["Back Extension"], { Glutes: 1, Hamstrings: 0.5 });
   set(["Standing Calf Raise (Dumbbell)"], { Calves: 1 });
   set(["Hanging Leg Raise", "Lying Leg Raise", "Cable Crunch", "Plank", "Barbell Rollout (Knees)", "Pallof Press"], { Abs: 1 });
   return m;

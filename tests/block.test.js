@@ -182,13 +182,19 @@ eq(ctx.blockRestAfter(cd, 0, C1.exercises[0]), 0, "no rest timer after cardio");
 eq(ctx.extraPlanFor(cd).map(s => s.label), ["Core"], "cardio days: just a short core finisher");
 const steady = layOut(k(1), C2);
 eq(steady.workout.exercises[0].sets[0].target, 8, "steady circuit: 8 × 3 min");
-// the rotation runs through cardio: after Push comes Intervals, then Pull
+// the rotation is the three lifting days; cardio is optional and never moves it
 S.days = {};
 S.nextRoutineIndex = 0;
+eq(ctx.rotationPool().map(r => r.short), ["Push", "Pull", "Arms"], "rotation: Push, Pull, Arms");
 const p1 = layOut(k(0), D1); logAll(k(0));
-eq(layOut(k(1)).workout.routineId, C1.id, "after Push: Intervals");
-logAll(k(1));
-eq(layOut(k(2)).workout.routineId, D2.id, "after Intervals: Pull");
+eq(layOut(k(1)).workout.routineId, D2.id, "after Push: Pull");
+S.days[k(1)] = undefined; delete S.days[k(1)];
+layOut(k(1), C1); logAll(k(1)); // an optional Intervals day in between
+eq(layOut(k(2)).workout.routineId, D2.id, "a cardio day in between doesn't move it: still Pull");
+logAll(k(2));
+eq(layOut(k(3)).workout.routineId, D3.id, "after Pull: Arms");
+logAll(k(3));
+eq(layOut(k(4)).workout.routineId, D1.id, "after Arms: back to Push");
 
 // ---- Skip: jumps to the next phase as if the current one ran out ----
 S.days = {};

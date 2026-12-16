@@ -80,7 +80,8 @@ const blockDay = key => { const r = blk(key); r.id = "routine_block_" + key; S.r
 const push = blockDay("1"), pull = blockDay("2"), arms = blockDay("3"), ints = blockDay("c1"), steady = blockDay("c2");
 const labels = d => ctx.extraSuggestions(d, today).filter(p => !p.label.startsWith("Catch-up")).sort((a, b) => a.order - b.order).map(p => p.label);
 eq(labels(push), ["Chest", "Rear delts", "Abs", "Calves"], "Push: chest, rear delts, abs, calves");
-eq(labels(pull), ["Biceps", "Traps", "Hamstrings", "Grip"], "Pull: biceps, traps, hamstrings, grip");
+eq(labels(pull), ["Biceps", "Traps", "Hamstrings", "Grip", "Glutes & low back"], "Pull: biceps, traps, hamstrings, grip, back extensions");
+eq(ctx.extraSuggestions(pull, today).find(p => p.label === "Glutes & low back").name, "Back Extension", "back extensions offered on Pull");
 eq(labels(arms), ["Triceps", "Rear delts", "Abs", "Legs"], "Arms: triceps, rear delts, abs, legs");
 eq(labels(ints), ["Core"], "Intervals: core finisher");
 eq(labels(steady), ["Core"], "Steady: core finisher");

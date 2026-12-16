@@ -1342,3 +1342,4 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
 .time-pair { display: flex; align-items: center; gap: 6px; }
 .time-pair input { flex: 1; min-width: 0; text-align: center; }
 .time-pair span { color: var(--text-dim); font-weight: 700; }
+.cardio-offer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-dim); }

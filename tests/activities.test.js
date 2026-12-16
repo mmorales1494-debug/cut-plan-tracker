@@ -36,7 +36,7 @@ d.workout.type = "rest";
 d.activities = [pt];
 eq(ctx.dayTrained(d), true, "counts as a trained day (week strip dot)");
 eq(ctx.isTrainingDay(d), true, "training-day calories");
-eq(ctx.nextRoutineFor(run(`addDays("${today}", 1)`)).blockKey, "c1", "rotation unchanged: after Push comes Intervals, the PT doesn't count");
+eq(ctx.nextRoutineFor(run(`addDays("${today}", 1)`)).blockKey, "2", "rotation unchanged: after Push comes Pull, the PT doesn't count");
 const kcal = ctx.workoutCalorieBonus(d, 174);
 eq(kcal > 400 && kcal < 800, true, `calories in a sensible range (${Math.round(kcal)})`);
 eq(Math.round(ctx.activitiesCalories({ activities: [{ minutes: 30, effort: "easy", run: {} }] }, 79)), Math.round(3.5 * 3.5 * 79 / 200 * 30), "easy = MET 3.5 for its minutes");

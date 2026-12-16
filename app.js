@@ -453,6 +453,14 @@ function routineForDay(day) {
 
 // The routines the lifting rotation cycles through. Accessory Day is never one of them — it's
 // picked by hand, so doing it doesn't move A/B along.
+// What the lifting rotation cycles through: the pool without the block's cardio sessions, which
+// are optional — picked any day, and never moving the rotation (Push -> Pull -> Arms).
+function rotationPool() {
+  const pool = routinePool();
+  const lifting = pool.filter(r => !r.cardio);
+  return lifting.length ? lifting : pool;
+}
+
 function routinePool() {
   const lifting = state.routines.filter(r => !isAccessoryDay(r));
   const active = lifting.filter(r => r.active);
@@ -475,7 +483,7 @@ function dayHasLoggedSets(day) {
 // the first routine (A, or Day 1) — however many future days have been laid out in the
 // meantime, since each of those re-syncs once a session is logged.
 function nextRoutineFor(dateKey, pool) {
-  pool = pool || routinePool();
+  pool = pool || rotationPool();
   if (!pool.length) return null;
   const keys = Object.keys(state.days).filter(k => !dateKey || k < dateKey).sort();
   for (let i = keys.length - 1; i >= 0; i--) {
@@ -512,7 +520,7 @@ function setDayRoutine(day, routine, dateKey) {
 }
 
 function populateResistanceExercises(day, dateKey) {
-  const pool = routinePool();
+  const pool = rotationPool();
   const routine = nextRoutineFor(dateKey, pool);
   setDayRoutine(day, routine, dateKey);
   state.nextRoutineIndex = (pool.indexOf(routine) + 1) % pool.length;
@@ -1643,6 +1651,7 @@ function renderNextUpCard(day) {
   }
 
   const rest = !w.type || w.type === "rest";
+  const cardioOptions = blockIsActive() ? routinePool().filter(r => r.cardio) : [];
   const chips = exercises.slice(0, 6).map(e => `<span class="next-chip">${shortExerciseName(e.name)}</span>`).join("");
   return `<div class="card next-card">
     <div class="next-eyebrow"><span class="status-dot ${rest ? "rest" : ""}"></span>${rest ? `${when} · Rest day — next up` : `${when}`}</div>
@@ -1653,6 +1662,7 @@ function renderNextUpCard(day) {
     <div class="next-actions">
       <button class="btn ${rest ? "secondary" : ""}" data-action="startSession">${PLAY_SVG}${rest ? "Train anyway" : "Start"}</button>
     </div>
+    ${cardioOptions.length && !routine.cardio ? `<div class="cardio-offer"><span>Or cardio, if you'd rather:</span>${cardioOptions.map(c => `<button class="gym-chip" data-action="startCardioSession" data-routine="${c.id}">${c.short || c.name}</button>`).join("")}</div>` : ""}
   </div>`;
 }
 
@@ -2247,7 +2257,7 @@ function slResyncDayRoutine(day, dateKey) {
   // since (today was laid out as StrongLifts A, then the home block started).
   if (!pool.some(r => r.id === current.id) && current.id && current.active !== false) return false;
   if (isAccessoryDay(current)) return false;
-  const next = nextRoutineFor(dateKey, pool);
+  const next = nextRoutineFor(dateKey, rotationPool());
   if (!next) return false;
   const want = routineExercisesForDay(next).map(e => e.name).join("|");
   const have = day.workout.exercises.filter(e => !e.quickAdd && !e.extra).map(e => e.name).join("|");
@@ -3520,7 +3530,7 @@ function renderBlockProgramCard() {
         ${started ? `<strong>${week <= BLOCK_WEEKS ? `Week ${week} of ${BLOCK_WEEKS}` : "Block complete"}</strong> — started ${niceDate(started)}.` : "<strong>Not started yet</strong> — week 1 begins with your first logged session."}
         Next session: <strong>${next ? next.name : "—"}</strong>
       </div>
-      <div class="meal-item-macro" style="margin-bottom:10px;">Five sessions that rotate by session — Push → Intervals → Pull → Steady → Arms — so a missed day just shifts the next one, and the cardio lands between lifting days. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. The hangboard is its own optional session on the Climb tab.</div>
+      <div class="meal-item-macro" style="margin-bottom:10px;">Three lifting sessions that rotate by session — Push → Pull → Arms — so a missed day just shifts the next one. The two home cardio sessions (Intervals, Steady) are optional: start one any day from the Today card, and it doesn't move the rotation. Weights go up once every set reaches the top of its range; week 6 is a built-in deload. The hangboard is its own optional session on the Climb tab.</div>
       ${dw
         ? `<div class="meal-item-macro" style="margin-bottom:6px;"><strong>Deload week</strong> through ${niceDate(dw.end)} — weights at ${Math.round(DELOAD_WEEK_FACTOR * 100)}%, not counted toward progression.</div>
            <button class="btn secondary" data-action="endDeloadWeek" style="width:100%; margin-bottom:8px;">End the deload week early</button>`
@@ -5826,6 +5836,17 @@ document.getElementById("app").addEventListener("click", e => {
     render(); return;
   }
   if (action === "startSession") { startSessionOn(viewDate); return; }
+  if (action === "startCardioSession") {
+    const r = state.routines.find(x => x.id === el.dataset.routine);
+    if (!r) return;
+    if (dayHasLoggedSets(day) && !confirm(`Switch today to ${r.name}? The sets logged so far today are cleared.`)) return;
+    day.workout.type = "resistance";
+    const keep = day.workout.exercises.filter(e => e.quickAdd || e.extra);
+    setDayRoutine(day, r, viewDate);
+    day.workout.exercises.push(...keep);
+    day.workout.routinePinned = true;
+    startSessionOn(viewDate); return;
+  }
   if (action === "actOpen") { activityDraft = { ...blankActivity(), dateKey: viewDate, index: null }; render(); return; }
   if (action === "actEdit") {
     const a = (day.activities || [])[Number(el.dataset.i)];

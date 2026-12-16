@@ -33,9 +33,10 @@ A personal-use PWA for tracking nutrition, lifting, running, and climbing traini
 
 ## 6-week home block (current program)
 
-Five home sessions for looks plus climbing prep, rotating by session — **Push → Intervals →
-Pull → Steady → Arms** — so the cardio lands between lifting days and a missed day just
-shifts the next one:
+Three lifting sessions for looks plus climbing prep, rotating by session — **Push → Pull →
+Arms** — so a missed day just shifts the next one. Two home cardio sessions (**Intervals**,
+**Steady**) are optional: start one any day from the Today card ("Or cardio, if you'd rather"),
+and it never moves the lifting rotation.
 
 | Push + Squat | Pull + Hinge + Core | Shoulders + Arms |
 |---|---|---|
@@ -77,7 +78,8 @@ drawing, where one exists) and **Watch a demo**.
   (cable or incline dumbbell flys), rear delts (face pulls or reverse flys), abs (cable crunches
   or barbell rollouts), calves; **Pull** — concentration curls, shrugs, hamstring curls, farmer
   carries; **Arms** — triceps (kickbacks or pushdowns), rear delts, abs, Bulgarian split squats.
-  Cardio days get one short core finisher (planks, crunches or rollouts). **Add ~10 min** /
+  Cardio days get one short core finisher (planks, crunches or rollouts). Pull also offers back
+  extensions (glutes and low back). Muscles with the fewest sets this week come first. **Add ~10 min** /
   **Add ~15 min** add the top ones that fit, in order; **Add all** adds the lot. Options rotate
   so the one done least recently comes up.
 
