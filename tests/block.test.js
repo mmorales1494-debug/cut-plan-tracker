@@ -345,6 +345,19 @@ eq(ctx.carryWeightsForward([{ weight: lb(10), reps: 8 }, { weight: 0, reps: 7 }]
   eq(run("loadState().dumbbells"), { min: 5, max: 80, step: 5 }, "saved rack survives a reload");
 }
 
+// ---- each set shows last time and the aim ----
+{
+  const strip = h => h.replace(/<[^>]+>/g, "");
+  const last = { weight: lb(150), reps: 8 };
+  eq(strip(ctx.setCompareLine(last, { weight: lb(150), reps: "" }, 9, "barbell")), "Last 150 × 8 → aim 9", "same weight: last and aim");
+  eq(strip(ctx.setCompareLine(last, { weight: lb(155), reps: "" }, 6, "barbell")), "Last 150 × 8 → now 155, aim 6", "weight went up: says so");
+  eq(strip(ctx.setCompareLine(last, { weight: lb(150), reps: 9 }, 9, "barbell")), "Last 150 × 8 · +1 vs last", "logged: compared with last time");
+  eq(strip(ctx.setCompareLine(last, { weight: lb(150), reps: 7 }, 9, "barbell")), "Last 150 × 8 · -1 vs last", "fell short");
+  eq(strip(ctx.setCompareLine(null, { weight: lb(150), reps: "" }, 8, "barbell")), "Aim 8", "first time: just the aim");
+  eq(strip(ctx.setCompareLine({ weight: 0, reps: 10 }, { weight: 0, reps: "" }, 10, "weighted")), "Last BW × 10 → aim 10", "pull-ups at bodyweight");
+  eq(strip(ctx.setCompareLine({ weight: "", reps: 60 }, { weight: "", reps: "" }, 60, "bodyweight", "sec")), "Last BW × 60s → aim 60s", "timed holds in seconds");
+}
+
 // ---- every drawing the app points at exists ----
 const missing = [];
 const media = run("EXERCISE_MEDIA");

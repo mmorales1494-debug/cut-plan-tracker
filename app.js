@@ -1887,6 +1887,42 @@ function lastSessionFor(name, beforeKey) {
 
 // Full set-by-set breakdown (not just the top set) from the most recent day this exercise
 // was actually logged before beforeKey — powers "fill all sets from last session."
+// The last session's logged sets for an exercise, in order, with a weight typed once carried
+// to the sets after it — what "last time" means set by set.
+function lastSessionSetsFor(name, beforeKey) {
+  const keys = Object.keys(state.days).filter(k => k < beforeKey).sort();
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const d = state.days[keys[i]];
+    if (!d.workout || d.workout.type !== "resistance") continue;
+    const ex = d.workout.exercises.find(e => e.name === name);
+    if (ex && loggedSets(ex).length) return carryWeightsForward(loggedSets(ex));
+  }
+  return null;
+}
+
+// Under each set: what you did on that set last time, and what to aim for now — or, once it's
+// logged, how it compares. "Last 150 × 8 → aim 9", "Last 150 × 8 → now 155, aim 6", "+1 vs last".
+function setCompareLine(lastSet, st, target, kind, unit) {
+  const fmtW = kg => {
+    if (kind === "bodyweight") return "BW";
+    if (kind === "weighted") return Number(kg) > 0 ? `+${toDisplayWeight(kg)}` : "BW";
+    return kg === "" || kg == null ? "" : `${toDisplayWeight(kg)}`;
+  };
+  const r = v => `${v}${unit === "sec" ? "s" : ""}`;
+  const fmt = set => { const w = fmtW(set.weight); return w ? `${w} × ${r(set.reps)}` : r(set.reps); };
+  const done = Number(st.reps) > 0;
+  if (!lastSet) return done ? "" : `<div class="set-compare">Aim ${r(target)}</div>`;
+  const sameWeight = Math.abs((Number(st.weight) || 0) - (Number(lastSet.weight) || 0)) < 0.01;
+  if (done) {
+    const diff = Number(st.reps) - Number(lastSet.reps);
+    const heavier = (Number(st.weight) || 0) > (Number(lastSet.weight) || 0) + 0.01;
+    const verdict = heavier ? `<span class="beat">heavier</span>` : !sameWeight ? "" : diff > 0 ? `<span class="beat">+${diff} vs last</span>` : diff === 0 ? "matched last" : `<span class="short">${diff} vs last</span>`;
+    return `<div class="set-compare">Last ${fmt(lastSet)}${verdict ? ` · ${verdict}` : ""}</div>`;
+  }
+  const now = fmtW(st.weight);
+  return `<div class="set-compare">Last ${fmt(lastSet)} → ${!sameWeight && now ? `now ${now}, ` : ""}aim <strong>${r(target)}</strong></div>`;
+}
+
 function lastFullSessionSets(name, beforeKey) {
   const dateKeys = Object.keys(state.days).filter(k => k < beforeKey).sort();
   for (let i = dateKeys.length - 1; i >= 0; i--) {
@@ -2803,7 +2839,7 @@ function renderAccessoryBlock(ex, exIdx, cfg) {
       ${renderMediaRow(ex.name)}
       ${cfg.cue ? `<div class="meal-item-macro acc-cue">${cfg.cue}</div>` : ""}
       <div class="meal-item-macro" style="margin:6px 0 8px;">${sub}${cfg.optional ? " Skip it when you're short on time." : ""}</div>
-      ${ex.sets.map((s, sIdx) => {
+      ${(() => { const lastSets = lastSessionSetsFor(ex.name, viewDate) || []; return ex.sets.map((s, sIdx) => {
         const reps = Number(s.reps) || 0;
         const target = Number(s.target) || acc.reps;
         return `
@@ -2814,8 +2850,9 @@ function renderAccessoryBlock(ex, exIdx, cfg) {
           <button class="btn ${reps ? "" : "secondary"} ${justLogged === `${exIdx}-${sIdx}` ? "just-logged" : ""}" data-action="accLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}${acc.unit === "sec" ? "s" : ""}</button>
           <button class="remove-set" data-action="removeSet" data-ex="${exIdx}" data-set="${sIdx}">✕</button>
         </div>
+        ${setCompareLine(lastSets[sIdx], s, target, acc.bodyweight ? "bodyweight" : "loaded", acc.unit)}
         ${ex.barbell && s.weight ? `<div data-plate-for="${exIdx}-${sIdx}">${renderPlateCalc(s.weight)}</div>` : ""}`;
-      }).join("")}
+      }).join(""); })()}
       <button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="width:100%;">+ Add set</button>
     </div>
   `;
@@ -3199,7 +3236,7 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
       ${cfg.cue ? `<div class="meal-item-macro acc-cue">${cfg.cue}</div>` : ""}
       <div class="meal-item-macro" style="margin:6px 0 8px;">${blockNote(p, cfg)} Rest ${formatRest(cfg.rest || ACCESSORY_REST_SECONDS)}${cfg.superset ? " after the pair" : ""}.</div>
       ${warmups.length ? `<div class="warmup-list"><div class="meal-item-macro">Warm-up sets — tick each to start a ${formatRest(restTimes().warmup)} rest (not logged)${cfg.kind === "barbell" ? ". Plates per side:" : ":"}</div>${warmups.map((r, wIdx) => `<label class="warmup-row ${(ex.warmupDone || [])[wIdx] ? "done" : ""}"><input type="checkbox" data-action="slToggleWarmup" data-ex="${exIdx}" data-idx="${wIdx}" ${(ex.warmupDone || [])[wIdx] ? "checked" : ""}><span class="warmup-load">${r.label || r.weight} × ${r.reps}</span><span class="plate-calc-label">${cfg.kind === "barbell" && r.weight ? plateSummary(r.weight) : ""}</span></label>`).join("")}</div>` : ""}
-      ${ex.sets.map((st, sIdx) => {
+      ${(() => { const lastSets = lastSessionSetsFor(ex.name, viewDate) || []; return ex.sets.map((st, sIdx) => {
         const reps = Number(st.reps) || 0;
         const target = Number(st.target) || p.hi;
         return `
@@ -3212,8 +3249,9 @@ function renderBlockExerciseBlock(ex, exIdx, cfg, day) {
           <button class="btn ${reps ? "" : "secondary"} ${justLogged === `${exIdx}-${sIdx}` ? "just-logged" : ""}" data-action="blockLogSet" data-ex="${exIdx}" data-set="${sIdx}" style="min-width:58px; padding:8px 10px;">✓ ${reps || target}</button>
           <button class="remove-set" data-action="removeSet" data-ex="${exIdx}" data-set="${sIdx}">✕</button>
         </div>
+        ${setCompareLine(lastSets[sIdx], st, target, cfg.kind, null)}
         ${cfg.kind === "barbell" && sIdx === 0 ? `<div data-plate-for="${exIdx}-0">${renderPlateCalc(st.weight)}</div>` : ""}`;
-      }).join("")}
+      }).join(""); })()}
       ${sessionView
         ? `<div class="row" style="gap:8px;"><button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="flex:1;">+ Add set</button>${ex.sets.length ? `<button class="btn secondary" data-action="removeSet" data-ex="${exIdx}" data-set="${ex.sets.length - 1}" style="flex:1;">− Remove set</button>` : ""}</div>`
         : `<button class="btn secondary" data-action="addSet" data-ex="${exIdx}" style="width:100%;">+ Add set</button>`}

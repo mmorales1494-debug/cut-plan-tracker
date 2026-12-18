@@ -1343,3 +1343,8 @@ label.btn.secondary { background: var(--surface-2); color: var(--text); }
 .time-pair input { flex: 1; min-width: 0; text-align: center; }
 .time-pair span { color: var(--text-dim); font-weight: 700; }
 .cardio-offer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-dim); }
+.set-compare { margin: -2px 0 8px 26px; font-size: 12.5px; color: var(--text-dim); }
+.session-page .set-compare { margin-left: 26px; font-size: 13px; }
+.set-compare strong { color: var(--text); }
+.set-compare .beat { color: var(--accent); font-weight: 650; }
+.set-compare .short { color: var(--warn); font-weight: 650; }
